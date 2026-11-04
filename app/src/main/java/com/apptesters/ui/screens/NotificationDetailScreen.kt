@@ -33,11 +33,13 @@ private fun fullDate(iso: String): String = runCatching {
 fun NotificationDetailScreen(
     notification: NotificationDto,
     onBack: () -> Unit = {},
-    onOpenApp: (String) -> Unit = {}
+    onOpenApp: (String) -> Unit = {},
+    onOpenProfile: (String) -> Unit = {}
 ) {
     val c = Atc.colors
     val appId = routeAppId(notification.data)
     // After the developer deletes an app there is nothing left to open.
+    val testerId = Regex("\"tester_id\"\\s*:\\s*\"([^\"]+)\"").find(notification.data ?: "")?.groupValues?.get(1)
     val canOpen = appId != null && notification.event != "app_deleted"
     val (icon, tint) = iconFor(notification.event)
 
@@ -68,11 +70,19 @@ fun NotificationDetailScreen(
                 Text("Open the app's Live progress to approve or decline.", color = c.muted, fontSize = 13.sp)
             }
         }
-        if (canOpen) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                val ctaBg = if (c.isDark) c.accent else c.ink
+        if (canOpen || testerId != null) {
+            Column(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (testerId != null) {
+                    PillButton("View tester profile", { onOpenProfile(testerId) }, Modifier.fillMaxWidth(), 54.dp, outlined = true, content = c.ink)
+                }
+                if (canOpen) {
+                    val ctaBg = if (c.isDark) c.accent else c.ink
                 val ctaFg = if (c.isDark) c.onAccent else c.accent
                 PillButton("Open app", { onOpenApp(appId!!) }, Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg)
+                }
             }
         }
     }

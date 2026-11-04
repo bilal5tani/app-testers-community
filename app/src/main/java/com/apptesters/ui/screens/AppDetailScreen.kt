@@ -45,6 +45,7 @@ fun AppDetailScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) } // report_app | report_dev | block_dev | feedback
 
@@ -87,6 +88,27 @@ fun AppDetailScreen(
                 }) { Text("Leave") }
             },
             dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete this app?") },
+            text = { Text("The app and all its progress will be removed. Testers who joined are told it was deleted and are freed to test other apps. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    scope.launch {
+                        busy = true
+                        val r = AppsRepository().deleteApp(appId)
+                        busy = false
+                        if (r.isSuccess) onBack()
+                        else snackbar.showSnackbar(r.exceptionOrNull()?.userMessage() ?: "Could not delete.")
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
         )
     }
 
@@ -140,6 +162,19 @@ fun AppDetailScreen(
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
             AtcTopBar(onBack = onBack) {
+                if (d?.isOwner == true) {
+                    Box {
+                        Box(Modifier.size(44.dp).clip(CircleShape).clickable { menuOpen = true }, contentAlignment = Alignment.Center) {
+                            AtcIcon(AtcIcons.More, c.ink, 22.dp)
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Delete app", color = MaterialTheme.colorScheme.error) },
+                                onClick = { menuOpen = false; confirmDelete = true }
+                            )
+                        }
+                    }
+                }
                 if (d?.isOwner == false) {
                     Box {
                         Box(Modifier.size(44.dp).clip(CircleShape).clickable { menuOpen = true }, contentAlignment = Alignment.Center) {
@@ -290,6 +325,23 @@ fun AppDetailScreen(
                                     Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg, enabled = !busy && !enr.checkedToday
                                 )
                                 Text("Streak ${enr.streak} days. Check in once a day to keep it.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                            }
+                            enr != null && enr.status == "dropped" -> {
+                                when (d.myRejoin) {
+                                    "pending" -> {
+                                        PillButton("Request sent", {}, Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg, enabled = false)
+                                        Text("Waiting for the developer to approve.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                    }
+                                    "denied" -> Text("The developer declined your request to rejoin.", color = c.muted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                    else -> {
+                                        PillButton(
+                                            "Request to rejoin",
+                                            { act("Request sent to the developer.") { AppsRepository().requestRejoin(app.id) } },
+                                            Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg, enabled = !busy
+                                        )
+                                        Text("You left this test, so the developer has to approve your return.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                    }
+                                }
                             }
                             enr != null -> Text("Your status for this app: ${enr.status}", color = c.muted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                             else -> {

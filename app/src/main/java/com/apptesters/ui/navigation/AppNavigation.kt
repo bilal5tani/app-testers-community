@@ -39,6 +39,7 @@ sealed interface SubScreen {
     data class AppDetail(val appId: String) : SubScreen
     data class LiveProgress(val appId: String) : SubScreen
     data class NotificationDetail(val notification: NotificationDto) : SubScreen
+    data class UserProfile(val userId: String, val back: SubScreen) : SubScreen
     data object Settings : SubScreen
     data object EditProfile : SubScreen
     data object NotificationSettings : SubScreen
@@ -123,6 +124,7 @@ fun MainAppNavigation() {
             SubScreen.None -> currentDestination = AppDestination.HOME
             is SubScreen.EditProfile, is SubScreen.NotificationSettings,
             is SubScreen.Appearance, is SubScreen.PrivacyAccount -> subScreen = SubScreen.Settings
+            is SubScreen.UserProfile -> subScreen = (subScreen as SubScreen.UserProfile).back
             else -> subScreen = SubScreen.None
         }
     }
@@ -139,13 +141,22 @@ fun MainAppNavigation() {
             is SubScreen.LiveProgress -> {
                 LiveProgressScreen(
                     appId = screen.appId,
-                    onBack = { subScreen = SubScreen.None }
+                    onBack = { subScreen = SubScreen.None },
+                    onOpenProfile = { id -> subScreen = SubScreen.UserProfile(id, screen) }
                 )
             }
             is SubScreen.NotificationDetail -> {
                 NotificationDetailScreen(
                     notification = screen.notification,
                     onBack = { subScreen = SubScreen.None },
+                    onOpenApp = { id -> subScreen = SubScreen.AppDetail(id) },
+                    onOpenProfile = { id -> subScreen = SubScreen.UserProfile(id, screen) }
+                )
+            }
+            is SubScreen.UserProfile -> {
+                UserProfileScreen(
+                    userId = screen.userId,
+                    onBack = { subScreen = screen.back },
                     onOpenApp = { id -> subScreen = SubScreen.AppDetail(id) }
                 )
             }

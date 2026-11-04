@@ -42,7 +42,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun LiveProgressScreen(
     appId: String,
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    onOpenProfile: (String) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -228,7 +229,7 @@ fun LiveProgressScreen(
                                                 Text(r.displayName.trim().take(2).uppercase(), color = Color(0xFF121212), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                             }
                                             Spacer(Modifier.width(12.dp))
-                                            Column(Modifier.weight(1f)) {
+                                            Column(Modifier.weight(1f).clickable { onOpenProfile(r.testerId) }) {
                                                 Text(r.displayName, color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
                                                 Text("Left earlier and wants to rejoin", color = c.muted, fontSize = 13.sp)
                                             }
@@ -275,7 +276,7 @@ fun LiveProgressScreen(
                                             Text(t.displayName.trim().take(2).uppercase(), color = Color(0xFF121212), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                         }
                                         Spacer(Modifier.width(12.dp))
-                                        Column(Modifier.weight(1f)) {
+                                        Column(Modifier.weight(1f).clickable { onOpenProfile(t.testerId) }) {
                                             Text(t.displayName, color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
                                             Text(
                                                 when {
