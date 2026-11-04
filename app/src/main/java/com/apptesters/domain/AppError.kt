@@ -16,6 +16,8 @@ sealed class AppError : Exception() {
     data object UsernameTaken : AppError()
     data object PackageTaken : AppError()
     data object Blocked : AppError()
+    data object RejoinNeedsApproval : AppError()
+    data object RejoinDenied : AppError()
     data object Network : AppError()
     data class Unknown(override val message: String) : AppError()
 
@@ -36,6 +38,8 @@ sealed class AppError : Exception() {
                 msg.contains("username_taken") -> UsernameTaken
                 msg.contains("apps_package_name_key") -> PackageTaken
                 msg.contains("invalid_input") -> InvalidInput
+                msg.contains("rejoin_needs_approval") -> RejoinNeedsApproval
+                msg.contains("rejoin_denied") -> RejoinDenied
                 msg.contains("blocked") -> Blocked
                 msg.contains("Unable to resolve host") || msg.contains("timeout", ignoreCase = true) ||
                     msg.contains("Failed to connect") -> Network

@@ -18,6 +18,8 @@ fun Throwable.userMessage(): String = when (this) {
     is AppError.InvalidInput -> "Please check the details and try again."
     is AppError.UsernameTaken -> "This username is already taken."
     is AppError.PackageTaken -> "This package name is already listed."
+    is AppError.RejoinNeedsApproval -> "You left this test. Ask the developer to let you rejoin."
+    is AppError.RejoinDenied -> "The developer declined your request to rejoin."
     is AppError.Blocked -> "This action is not available."
     is AppError.Network -> "No internet connection. Please try again."
     is AppError.Unknown -> "Something went wrong. Please try again."

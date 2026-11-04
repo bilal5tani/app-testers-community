@@ -77,6 +77,14 @@ class AppsRepository {
         guarded { postgrest.rpc("rpc_leave_app", buildJsonObject { put("p_app_id", appId) }); Unit }
     }
 
+    suspend fun requestRejoin(appId: String): Result<Unit> = runCatching {
+        guarded { postgrest.rpc("rpc_request_rejoin", buildJsonObject { put("p_app_id", appId) }); Unit }
+    }
+
+    suspend fun deleteApp(appId: String): Result<Unit> = runCatching {
+        guarded { postgrest.rpc("rpc_delete_app", buildJsonObject { put("p_app_id", appId) }); Unit }
+    }
+
     suspend fun createApp(
         title: String,
         packageName: String,
@@ -134,6 +142,17 @@ class ProgressRepository {
             postgrest.rpc("rpc_nudge_tester", buildJsonObject {
                 put("p_app_id", appId)
                 put("p_tester_id", testerId)
+            })
+            Unit
+        }
+    }
+
+    suspend fun decideRejoin(appId: String, testerId: String, approve: Boolean): Result<Unit> = runCatching {
+        guarded {
+            postgrest.rpc("rpc_decide_rejoin", buildJsonObject {
+                put("p_app_id", appId)
+                put("p_tester_id", testerId)
+                put("p_approve", approve)
             })
             Unit
         }

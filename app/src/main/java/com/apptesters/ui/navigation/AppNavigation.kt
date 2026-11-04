@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.activity.compose.BackHandler
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -14,6 +15,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.apptesters.data.AuthRepository
 import com.apptesters.data.SupabaseClientProvider
+import com.apptesters.data.dto.NotificationDto
 import com.apptesters.data.repository.ProfileRepository
 import com.apptesters.domain.userMessage
 import com.apptesters.push.PushSetup
@@ -36,6 +38,7 @@ sealed interface SubScreen {
     data object None : SubScreen
     data class AppDetail(val appId: String) : SubScreen
     data class LiveProgress(val appId: String) : SubScreen
+    data class NotificationDetail(val notification: NotificationDto) : SubScreen
     data object Settings : SubScreen
     data object EditProfile : SubScreen
     data object NotificationSettings : SubScreen
@@ -114,6 +117,16 @@ fun MainAppNavigation() {
 
     PushSetup()
 
+    // Phone back button / gesture: step back one level; only the Home tab lets the app close.
+    BackHandler(enabled = subScreen != SubScreen.None || currentDestination != AppDestination.HOME) {
+        when (subScreen) {
+            SubScreen.None -> currentDestination = AppDestination.HOME
+            is SubScreen.EditProfile, is SubScreen.NotificationSettings,
+            is SubScreen.Appearance, is SubScreen.PrivacyAccount -> subScreen = SubScreen.Settings
+            else -> subScreen = SubScreen.None
+        }
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (val screen = subScreen) {
             is SubScreen.AppDetail -> {
@@ -127,6 +140,13 @@ fun MainAppNavigation() {
                 LiveProgressScreen(
                     appId = screen.appId,
                     onBack = { subScreen = SubScreen.None }
+                )
+            }
+            is SubScreen.NotificationDetail -> {
+                NotificationDetailScreen(
+                    notification = screen.notification,
+                    onBack = { subScreen = SubScreen.None },
+                    onOpenApp = { id -> subScreen = SubScreen.AppDetail(id) }
                 )
             }
             is SubScreen.Settings -> {
@@ -189,9 +209,8 @@ fun MainAppNavigation() {
                                 onAppCreated = { currentDestination = AppDestination.HOME }
                             )
                             AppDestination.NOTIFICATIONS -> {
-                                androidx.activity.compose.BackHandler { currentDestination = AppDestination.HOME }
                                 NotificationsScreen(
-                                    onOpenApp = { appId -> subScreen = SubScreen.AppDetail(appId) },
+                                    onOpenNotification = { n -> subScreen = SubScreen.NotificationDetail(n) },
                                     onBack = { currentDestination = AppDestination.HOME }
                                 )
                             }

@@ -1,4 +1,3 @@
-@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 package com.apptesters.data.dto
 
 import kotlinx.serialization.KSerializer
@@ -98,6 +97,8 @@ data class AppDetailResponseDto(
     val owner: OwnerInfoDto,
     @SerialName("is_owner") val isOwner: Boolean = false,
     @SerialName("my_enrollment") val myEnrollment: MyEnrollmentDto? = null,
+    /** null, "pending" or "denied" - the tester's request to rejoin after leaving */
+    @SerialName("my_rejoin") val myRejoin: String? = null,
     @SerialName("tester_faces") val testerFaces: List<TesterFaceDto> = emptyList()
 )
 
@@ -155,7 +156,16 @@ data class AppProgressResponseDto(
     @SerialName("testers_needed") val testersNeeded: Int = 12,
     @SerialName("opted_in") val joinedCount: Int = 0,
     @SerialName("checked_in_today") val checkedInToday: Int = 0,
-    val testers: List<ProgressTesterDto> = emptyList()
+    val testers: List<ProgressTesterDto> = emptyList(),
+    @SerialName("rejoin_requests") val rejoinRequests: List<RejoinRequestDto> = emptyList()
+)
+
+@Serializable
+data class RejoinRequestDto(
+    @SerialName("tester_id") val testerId: String,
+    @SerialName("display_name") val displayName: String,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("requested_at") val requestedAt: String = ""
 )
 
 @Serializable

@@ -214,6 +214,47 @@ fun LiveProgressScreen(
                         modifier = Modifier.fillMaxWidth(), height = 48.dp, outlined = true, content = c.ink
                     )
 
+                    // Rejoin requests: testers who left and want to come back
+                    if (d.rejoinRequests.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SectionHeader("Rejoin requests", "${d.rejoinRequests.size} waiting")
+                            AtcCard {
+                                d.rejoinRequests.forEachIndexed { i, r ->
+                                    if (i > 0) HorizontalDivider(color = c.divider)
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (!r.avatarUrl.isNullOrBlank()) AppIcon(r.avatarUrl, r.displayName, 40.dp)
+                                            else Box(Modifier.size(40.dp).clip(CircleShape).background(tintFor(r.displayName)), contentAlignment = Alignment.Center) {
+                                                Text(r.displayName.trim().take(2).uppercase(), color = Color(0xFF121212), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(r.displayName, color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                                                Text("Left earlier and wants to rejoin", color = c.muted, fontSize = 13.sp)
+                                            }
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            PillButton("Decline", {
+                                                scope.launch {
+                                                    val res = ProgressRepository().decideRejoin(appId, r.testerId, false)
+                                                    if (res.isSuccess) { snackbar.showSnackbar("Declined."); refresh() }
+                                                    else snackbar.showSnackbar(res.exceptionOrNull()?.userMessage() ?: "Failed.")
+                                                }
+                                            }, Modifier.weight(1f), height = 44.dp, outlined = true, content = c.ink)
+                                            PillButton("Approve", {
+                                                scope.launch {
+                                                    val res = ProgressRepository().decideRejoin(appId, r.testerId, true)
+                                                    if (res.isSuccess) { snackbar.showSnackbar("${r.displayName} is back in."); refresh() }
+                                                    else snackbar.showSnackbar(res.exceptionOrNull()?.userMessage() ?: "Failed.")
+                                                }
+                                            }, Modifier.weight(1f), height = 44.dp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // Testers
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionHeader("Your testers", "${d.joinedCount} joined")

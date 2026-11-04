@@ -31,9 +31,14 @@ object RealtimeFeeds {
             table = "app_testers"
             filter("app_id", FilterOperator.EQ, appId)
         }
+        val rejoins = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+            table = "rejoin_requests"
+            filter("app_id", FilterOperator.EQ, appId)
+        }
         ch.subscribe()
         launch { checkIns.collect { send(Unit) } }
         launch { testers.collect { send(Unit) } }
+        launch { rejoins.collect { send(Unit) } }
         awaitClose { CoroutineScope(Dispatchers.IO).launch { runCatching { client.realtime.removeChannel(ch) } } }
     }
 

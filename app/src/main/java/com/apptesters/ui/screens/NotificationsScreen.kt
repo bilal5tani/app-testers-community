@@ -30,8 +30,8 @@ import java.time.Duration
 import java.time.OffsetDateTime
 import java.time.ZoneId
 
-private val ROUTE_REGEX = Regex("\"route\"\\s*:\\s*\"app/([^/\"]+)")
-private fun routeAppId(data: String?): String? = ROUTE_REGEX.find(data ?: "")?.groupValues?.get(1)
+internal val ROUTE_REGEX = Regex("\"route\"\\s*:\\s*\"app/([^/\"]+)")
+internal fun routeAppId(data: String?): String? = ROUTE_REGEX.find(data ?: "")?.groupValues?.get(1)
 
 private fun parse(iso: String): OffsetDateTime? = runCatching { OffsetDateTime.parse(iso) }.getOrNull()
 
@@ -53,15 +53,15 @@ private fun isToday(iso: String): Boolean {
     return t.atZoneSameInstant(z).toLocalDate() == OffsetDateTime.now().atZoneSameInstant(z).toLocalDate()
 }
 
-private fun iconFor(event: String) = when {
-    "join" in event -> AtcIcons.Plus to Lime
+internal fun iconFor(event: String) = when {
+    "join" in event || "approved" in event || "rejoin" in event -> AtcIcons.Plus to Lime
     "check" in event || "complet" in event || "milestone" in event || "qualif" in event -> AtcIcons.Check to Color(0xFFDCD6FF)
-    "nudge" in event || "miss" in event || "remov" in event || "drop" in event -> AtcIcons.Warn to Color(0xFFFFD9B8)
+    "nudge" in event || "miss" in event || "remov" in event || "drop" in event || "delet" in event || "declin" in event || "denied" in event -> AtcIcons.Warn to Color(0xFFFFD9B8)
     else -> AtcIcons.Arrow to Color(0xFFFFE9A8)
 }
 
 @Composable
-fun NotificationsScreen(onOpenApp: (String) -> Unit = {}, onBack: (() -> Unit)? = null) {
+fun NotificationsScreen(onOpenNotification: (NotificationDto) -> Unit = {}, onBack: (() -> Unit)? = null) {
     val c = Atc.colors
     val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf<List<NotificationDto>>(emptyList()) }
@@ -113,13 +113,11 @@ fun NotificationsScreen(onOpenApp: (String) -> Unit = {}, onBack: (() -> Unit)? 
                             items.forEachIndexed { i, n ->
                                 if (i > 0) HorizontalDivider(color = c.divider)
                                 val isUnread = n.readAt == null
-                                val appId = routeAppId(n.data)
                                 val (icon, bg) = iconFor(n.event)
                                 Row(
                                     Modifier.fillMaxWidth().clickable {
                                         scope.launch {
-                                            if (isUnread) { InboxRepository().markRead(listOf(n.id)); refresh() }
-                                            if (appId != null) onOpenApp(appId)
+                                            onOpenNotification(n)
                                         }
                                     }.padding(14.dp),
                                     verticalAlignment = Alignment.Top
