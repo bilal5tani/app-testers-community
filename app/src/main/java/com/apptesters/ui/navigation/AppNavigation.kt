@@ -11,13 +11,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.apptesters.data.AuthRepository
+import com.apptesters.data.NetworkMonitor
 import com.apptesters.data.SupabaseClientProvider
 import com.apptesters.data.dto.NotificationDto
 import com.apptesters.data.repository.ProfileRepository
 import com.apptesters.domain.userMessage
+import com.apptesters.push.DeepLink
 import com.apptesters.push.PushSetup
 import com.apptesters.ui.components.*
 import com.apptesters.ui.screens.*
@@ -45,6 +54,7 @@ sealed interface SubScreen {
     data object NotificationSettings : SubScreen
     data object Appearance : SubScreen
     data object PrivacyAccount : SubScreen
+    data object BlockedUsers : SubScreen
 }
 
 /** Top level: signed out -> Onboarding, signed in -> profile check -> main app. */
@@ -118,18 +128,46 @@ fun MainAppNavigation() {
 
     PushSetup()
 
+    // Offline banner, and a reload of the current screen when the connection comes back.
+    val netContext = LocalContext.current
+    var online by remember { mutableStateOf(true) }
+    var reloadTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        var wasOffline = false
+        NetworkMonitor.isOnline(netContext).collect { now ->
+            online = now
+            if (now && wasOffline) reloadTick++
+            wasOffline = !now
+        }
+    }
+
+    // Tap on a push notification: jump to the app, its live progress or the inbox.
+    val deepLink by DeepLink.pending.collectAsState()
+    LaunchedEffect(deepLink) {
+        val r = deepLink ?: return@LaunchedEffect
+        val parts = r.split("/")
+        when {
+            parts.size >= 3 && parts[0] == "app" && parts[2] == "progress" -> subScreen = SubScreen.LiveProgress(parts[1])
+            parts.size >= 2 && parts[0] == "app" -> subScreen = SubScreen.AppDetail(parts[1])
+            else -> { subScreen = SubScreen.None; currentDestination = AppDestination.NOTIFICATIONS }
+        }
+        DeepLink.consume()
+    }
+
     // Phone back button / gesture: step back one level; only the Home tab lets the app close.
     BackHandler(enabled = subScreen != SubScreen.None || currentDestination != AppDestination.HOME) {
         when (subScreen) {
             SubScreen.None -> currentDestination = AppDestination.HOME
             is SubScreen.EditProfile, is SubScreen.NotificationSettings,
-            is SubScreen.Appearance, is SubScreen.PrivacyAccount -> subScreen = SubScreen.Settings
+            is SubScreen.Appearance, is SubScreen.PrivacyAccount, is SubScreen.BlockedUsers -> subScreen = SubScreen.Settings
             is SubScreen.UserProfile -> subScreen = (subScreen as SubScreen.UserProfile).back
             else -> subScreen = SubScreen.None
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        key(reloadTick) {
         when (val screen = subScreen) {
             is SubScreen.AppDetail -> {
                 AppDetailScreen(
@@ -166,6 +204,7 @@ fun MainAppNavigation() {
                     onNavigateToNotificationSettings = { subScreen = SubScreen.NotificationSettings },
                     onNavigateToAppearance = { subScreen = SubScreen.Appearance },
                     onNavigateToPrivacy = { subScreen = SubScreen.PrivacyAccount },
+                    onNavigateToBlocked = { subScreen = SubScreen.BlockedUsers },
                     onBack = { subScreen = SubScreen.None }
                 )
             }
@@ -180,6 +219,9 @@ fun MainAppNavigation() {
             }
             is SubScreen.Appearance -> {
                 AppearanceScreen(onBack = { subScreen = SubScreen.Settings })
+            }
+            is SubScreen.BlockedUsers -> {
+                BlockedUsersScreen(onBack = { subScreen = SubScreen.Settings })
             }
             is SubScreen.PrivacyAccount -> {
                 PrivacyAccountScreen(
@@ -235,5 +277,15 @@ fun MainAppNavigation() {
                 }
             }
         }
+        } // key(reloadTick)
+    }
+    if (!online) {
+        Box(
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp)
+                .clip(CircleShape).background(Color(0xFF121212)).padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Text("No internet connection", color = Color(0xFFF3F1EA), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+    }
     }
 }

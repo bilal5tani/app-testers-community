@@ -28,6 +28,7 @@ fun SettingsScreen(
     onNavigateToNotificationSettings: () -> Unit = {},
     onNavigateToAppearance: () -> Unit = {},
     onNavigateToPrivacy: () -> Unit = {},
+    onNavigateToBlocked: () -> Unit = {},
     onBack: () -> Unit = {}
 ) {
     val c = Atc.colors
@@ -68,6 +69,8 @@ fun SettingsScreen(
                     NavRow(AtcIcons.User, "Edit profile", "Name, bio, Play account email", onNavigateToEditProfile)
                     HorizontalDivider(color = c.divider)
                     NavRow(AtcIcons.Lock, "Privacy & account", "Visibility, data, delete account", onNavigateToPrivacy)
+                    HorizontalDivider(color = c.divider)
+                    NavRow(AtcIcons.Warn, "Blocked users", "See and unblock people", onNavigateToBlocked)
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
