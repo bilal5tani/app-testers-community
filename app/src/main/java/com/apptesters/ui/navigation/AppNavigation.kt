@@ -141,7 +141,7 @@ fun MainAppNavigation() {
         }
     }
 
-    // Tap on a push notification: jump to the app, its live progress or the inbox.
+    // Tap on a push notification: jump to the app, its live progress, home, discover, or inbox.
     val deepLink by DeepLink.pending.collectAsState()
     LaunchedEffect(deepLink) {
         val r = deepLink ?: return@LaunchedEffect
@@ -149,6 +149,8 @@ fun MainAppNavigation() {
         when {
             parts.size >= 3 && parts[0] == "app" && parts[2] == "progress" -> subScreen = SubScreen.LiveProgress(parts[1])
             parts.size >= 2 && parts[0] == "app" -> subScreen = SubScreen.AppDetail(parts[1])
+            r == "discover" -> { subScreen = SubScreen.None; currentDestination = AppDestination.DISCOVER }
+            r == "home" -> { subScreen = SubScreen.None; currentDestination = AppDestination.HOME }
             else -> { subScreen = SubScreen.None; currentDestination = AppDestination.NOTIFICATIONS }
         }
         DeepLink.consume()
@@ -238,6 +240,7 @@ fun MainAppNavigation() {
                 )
                 Scaffold(
                     containerColor = Atc.colors.bg,
+                    contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
                     bottomBar = {
                         AtcBottomBar(
                             items = tabs.map { it.second },
@@ -259,7 +262,8 @@ fun MainAppNavigation() {
                                 onNavigateToAppDetail = { appId -> subScreen = SubScreen.AppDetail(appId) }
                             )
                             AppDestination.ADD_APP -> AddAppScreen(
-                                onAppCreated = { currentDestination = AppDestination.HOME }
+                                onAppCreated = { currentDestination = AppDestination.HOME },
+                                onNavigateToDiscover = { currentDestination = AppDestination.DISCOVER }
                             )
                             AppDestination.NOTIFICATIONS -> {
                                 NotificationsScreen(

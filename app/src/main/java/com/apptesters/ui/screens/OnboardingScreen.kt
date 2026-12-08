@@ -1,10 +1,17 @@
 package com.apptesters.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -13,17 +20,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apptesters.R
 import com.apptesters.data.AppConfig
 import com.apptesters.data.AuthRepository
-import com.apptesters.domain.userMessage
+import com.apptesters.data.GoogleSignInResult
 import com.apptesters.ui.components.PillButton
 import com.apptesters.ui.theme.Bricolage
 import com.apptesters.ui.theme.Lime
@@ -32,13 +41,18 @@ import kotlinx.coroutines.launch
 private val Ink = Color(0xFF121212)
 private val Paper = Color(0xFFF3F1EA)
 
+private sealed interface AuthNotice {
+    data class Info(val message: String) : AuthNotice
+    data class Error(val message: String) : AuthNotice
+}
+
 /** Onboarding / sign-in. Always dark, like the design. */
 @Composable
 fun OnboardingScreen(onSignedIn: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<AuthNotice?>(null) }
 
     Column(
         Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding()
@@ -81,24 +95,60 @@ fun OnboardingScreen(onSignedIn: () -> Unit = {}) {
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            error?.let { Text(it, color = Color(0xFFF2B8B5), fontSize = 14.sp) }
+            AnimatedVisibility(
+                visible = notice != null,
+                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(180))
+            ) {
+                notice?.let { current ->
+                    val isError = current is AuthNotice.Error
+                    val bg = if (isError) Color(0x1FF2B8B5) else Color(0xFF1D1D1D)
+                    val border = if (isError) Color(0x4DF2B8B5) else Color(0xFF333333)
+                    val textColor = if (isError) Color(0xFFF2B8B5) else Color(0xFFCFCCC0)
+                    val text = when (current) {
+                        is AuthNotice.Info -> current.message
+                        is AuthNotice.Error -> current.message
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(bg)
+                            .border(1.dp, border, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .testTag("auth_notice_banner")
+                    ) {
+                        Text(text = text, color = textColor, fontSize = 14.sp, lineHeight = 19.sp)
+                    }
+                }
+            }
             PillButton(
                 text = if (loading) "Signing in…" else "Continue with Google",
                 enabled = !loading,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("continue_with_google_button"),
                 onClick = {
                     scope.launch {
-                        loading = true; error = null
-                        val res = AuthRepository(context).signInWithGoogle(AppConfig.GOOGLE_WEB_CLIENT_ID)
+                        loading = true
+                        notice = null
+                        when (val res = AuthRepository(context).signInWithGoogleStatus(AppConfig.GOOGLE_WEB_CLIENT_ID)) {
+                            GoogleSignInResult.Success -> onSignedIn()
+                            GoogleSignInResult.Cancelled -> {
+                                notice = AuthNotice.Info("Sign-in was cancelled. Tap Continue with Google to try again.")
+                            }
+                            is GoogleSignInResult.Failure -> {
+                                notice = AuthNotice.Error(res.message)
+                            }
+                        }
                         loading = false
-                        if (res.isSuccess) onSignedIn() else error = res.exceptionOrNull()?.userMessage() ?: "Sign in failed"
                     }
                 }
             )
             Text(
                 "By continuing you agree to our Terms and Privacy Policy.",
                 color = Color(0xFF8E8A7B), fontSize = 12.sp, modifier = Modifier.fillMaxWidth(),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                textAlign = TextAlign.Center
             )
         }
     }

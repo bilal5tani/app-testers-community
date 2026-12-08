@@ -120,6 +120,18 @@ class AppsRepository {
             Unit
         }
     }
+
+    /** Syncs on-device package install/launch verification to app_testers. */
+    suspend fun reportInstallStatus(appId: String, installed: Boolean, opened: Boolean = false): Result<Unit> = runCatching {
+        guarded {
+            postgrest.rpc("rpc_report_install_status", buildJsonObject {
+                put("p_app_id", appId)
+                put("p_installed", installed)
+                put("p_opened", opened)
+            })
+            Unit
+        }
+    }
 }
 
 class ProgressRepository {

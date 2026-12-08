@@ -28,6 +28,9 @@ object JsonAsStringSerializer : KSerializer<String?> {
 // ---------------------------------------------------------------- rpc_get_home
 @Serializable
 data class HomeResponseDto(
+    @SerialName("active_tests_count") val activeTestsCount: Int = 0,
+    val karma: Int = 0,
+    @SerialName("can_list_app") val canListApp: Boolean? = null,
     @SerialName("my_apps") val myApps: List<HomeSummaryAppDto> = emptyList(),
     @SerialName("today") val todayCheckins: List<TodayCheckInDto> = emptyList(),
     @SerialName("needs_testers") val needsTesters: List<NeedsTesterAppDto> = emptyList(),
@@ -57,6 +60,8 @@ data class TodayCheckInDto(
     @SerialName("package_name") val packageName: String,
     @SerialName("opt_in_url") val playStoreUrl: String,
     @SerialName("checked_today") val checkedInToday: Boolean = false,
+    @SerialName("installed_verified") val installedVerified: Boolean = false,
+    @SerialName("required_days") val requiredDays: Int = 14,
     val streak: Int = 0,
     @SerialName("days_done") val daysDone: Int = 0
 )
@@ -67,8 +72,15 @@ data class NeedsTesterAppDto(
     @SerialName("name") val title: String,
     @SerialName("icon_url") val iconUrl: String? = null,
     val category: String = "other",
+    val status: String = "recruiting",
+    @SerialName("testers_needed") val testersNeeded: Int = 12,
+    @SerialName("qualified_days") val qualifiedDays: Int = 0,
+    @SerialName("required_days") val requiredDays: Int = 14,
     @SerialName("spots_left") val spotsLeft: Int = 0,
-    @SerialName("owner_name") val ownerName: String
+    @SerialName("opted_in") val joinedCount: Int = 0,
+    @SerialName("owner_name") val ownerName: String,
+    @SerialName("owner_karma") val ownerKarma: Int = 0,
+    @SerialName("owner_active_today") val ownerActiveToday: Boolean = false
 )
 
 // ---------------------------------------------------------------- rpc_discover
@@ -79,12 +91,16 @@ data class DiscoverAppDto(
     @SerialName("icon_url") val iconUrl: String? = null,
     val category: String = "other",
     val description: String? = null,
+    val status: String = "recruiting",
     @SerialName("testers_needed") val testersNeeded: Int = 12,
+    @SerialName("qualified_days") val qualifiedDays: Int = 0,
+    @SerialName("required_days") val requiredDays: Int = 14,
     @SerialName("spots_left") val spotsLeft: Int = 0,
     @SerialName("opted_in") val joinedCount: Int = 0,
     @SerialName("owner_name") val ownerName: String,
     @SerialName("owner_avatar") val ownerAvatar: String? = null,
     @SerialName("owner_karma") val ownerKarma: Int = 0,
+    @SerialName("owner_active_today") val ownerActiveToday: Boolean = false,
     @SerialName("listed_at") val createdAt: String = "",
     /** null = not enrolled; otherwise joined / dropped / completed / removed */
     @SerialName("my_status") val myStatus: String? = null
@@ -117,7 +133,8 @@ data class AppInfoDto(
     @SerialName("testers_needed") val testersNeeded: Int = 12,
     @SerialName("spots_left") val spotsLeft: Int = 0,
     @SerialName("opted_in") val joinedCount: Int = 0,
-    @SerialName("qualified_days") val qualifiedDays: Int = 0
+    @SerialName("qualified_days") val qualifiedDays: Int = 0,
+    @SerialName("required_days") val requiredDays: Int = 14
 )
 
 @Serializable
@@ -126,13 +143,17 @@ data class OwnerInfoDto(
     @SerialName("display_name") val displayName: String,
     val username: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
-    val karma: Int = 0
+    val karma: Int = 0,
+    @SerialName("active_today") val activeToday: Boolean = false
 )
 
 @Serializable
 data class MyEnrollmentDto(
     val status: String,
     @SerialName("joined_at") val joinedAt: String,
+    @SerialName("installed_verified") val installedVerified: Boolean = false,
+    @SerialName("installed_at") val installedAt: String? = null,
+    @SerialName("last_opened_at") val lastOpenedAt: String? = null,
     val streak: Int = 0,
     @SerialName("days_done") val daysDone: Int = 0,
     @SerialName("checked_today") val checkedToday: Boolean = false
@@ -151,10 +172,12 @@ data class AppProgressResponseDto(
     @SerialName("app_id") val appId: String,
     val name: String = "",
     val status: String = "",
+    @SerialName("group_url") val groupUrl: String? = null,
     @SerialName("qualified_days") val qualifiedDays: Int = 0,
     @SerialName("required_days") val requiredDays: Int = 14,
     @SerialName("testers_needed") val testersNeeded: Int = 12,
     @SerialName("opted_in") val joinedCount: Int = 0,
+    @SerialName("installed_count") val installedCount: Int? = null,
     @SerialName("checked_in_today") val checkedInToday: Int = 0,
     val testers: List<ProgressTesterDto> = emptyList(),
     @SerialName("rejoin_requests") val rejoinRequests: List<RejoinRequestDto> = emptyList()
@@ -175,12 +198,31 @@ data class ProgressTesterDto(
     @SerialName("avatar_url") val avatarUrl: String? = null,
     val status: String,
     @SerialName("joined_at") val joinedAt: String,
+    @SerialName("installed_verified") val installedVerified: Boolean = false,
+    @SerialName("install_state") val installState: String? = null,
+    @SerialName("installed_version_name") val installedVersionName: String? = null,
+    @SerialName("installed_version_code") val installedVersionCode: Long? = null,
+    @SerialName("installed_at") val installedAt: String? = null,
+    @SerialName("last_opened_at") val lastOpenedAt: String? = null,
     val streak: Int = 0,
     @SerialName("days_done") val daysDone: Int = 0,
     @SerialName("checked_today") val checkedInToday: Boolean = false,
     @SerialName("missed_streak") val missedStreak: Int = 0,
     /** last 14 days, oldest first; true = checked in */
     val pattern: List<Boolean> = emptyList()
+)
+
+@Serializable
+data class TesterStatusDto(
+    val id: String? = null,
+    @SerialName("app_id") val appId: String,
+    @SerialName("tester_id") val testerId: String,
+    @SerialName("package_name") val packageName: String,
+    @SerialName("install_state") val installState: String = "Pending",
+    @SerialName("installed_version_name") val installedVersionName: String? = null,
+    @SerialName("installed_version_code") val installedVersionCode: Long? = null,
+    @SerialName("verified_at") val verifiedAt: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null
 )
 
 @Serializable
@@ -276,7 +318,8 @@ data class CheckInResultDto(
 data class NotificationPrefsDto(
     val remind: Boolean = true,
     @SerialName("streak_risk") val streakRisk: Boolean = true,
-    @SerialName("new_apps") val newApps: Boolean = false,
+    @SerialName("new_apps") val newApps: Boolean = true,
+    @SerialName("session_nearing_complete") val sessionNearingComplete: Boolean = true,
     @SerialName("tester_joined") val testerJoined: Boolean = true,
     @SerialName("tester_missed") val testerMissed: Boolean = true,
     @SerialName("reached_target") val reachedTarget: Boolean = true,

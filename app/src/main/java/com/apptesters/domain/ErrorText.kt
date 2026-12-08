@@ -20,11 +20,12 @@ fun Throwable.userMessage(): String = when (this) {
     is AppError.PackageTaken -> "This package name is already listed."
     is AppError.RejoinNeedsApproval -> "You left this test. Ask the developer to let you rejoin."
     is AppError.RejoinDenied -> "The developer declined your request to rejoin."
+    is AppError.TestFirstRequired -> "Join and test at least 1 community app first to unlock listing yours."
     is AppError.Blocked -> "This action is not available."
     is AppError.Network -> "No internet connection. Please try again."
     is AppError.Unknown -> "Something went wrong. Please try again."
     is GetCredentialCancellationException -> "Sign-in was cancelled."
-    is NoCredentialException -> "No Google account found on this device."
+    is NoCredentialException -> "No Google account available. Add a Google account on this device or check OAuth configuration."
     else -> {
         val m = message.orEmpty()
         if (m.contains("Unable to resolve host") || m.contains("timeout", ignoreCase = true))

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,8 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -28,7 +28,8 @@ import com.apptesters.ui.theme.DmSans
 fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
     val c = Atc.colors
     Row(
-        modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(c.surface).border(1.5.dp, c.line, CircleShape).padding(horizontal = 16.dp),
+        modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(c.surface).border(1.5.dp, c.line, CircleShape)
+            .padding(start = 16.dp, end = if (value.isNotEmpty()) 4.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AtcIcon(AtcIcons.Search, c.muted, 20.dp)
@@ -43,6 +44,18 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
                 modifier = Modifier.fillMaxWidth()
             )
         }
+        if (value.isNotEmpty()) {
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable { onChange("") }
+                    .testTag("clear_search_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                AtcIcon(AtcIcons.Close, c.muted, 18.dp)
+            }
+        }
     }
 }
 
@@ -53,8 +66,8 @@ fun AtcChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val selBg = if (c.isDark) c.accent else c.ink
     val selFg = if (c.isDark) c.onAccent else c.accent
     Box(
-        Modifier.height(44.dp).clip(CircleShape)
-            .background(if (selected) selBg else if (c.isDark) c.surface else c.surface)
+        Modifier.heightIn(min = 48.dp).clip(CircleShape)
+            .background(if (selected) selBg else c.surface)
             .border(1.5.dp, if (selected) selBg else if (c.isDark) c.line else c.ink, CircleShape)
             .clickable { onClick() }.padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center
@@ -76,11 +89,11 @@ fun TagPill(text: String) {
 fun AtcTopBar(onBack: (() -> Unit)?, title: String? = null, trailing: @Composable RowScope.() -> Unit = {}) {
     val c = Atc.colors
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onBack != null) {
-            Box(Modifier.size(44.dp).clip(CircleShape).clickable { onBack() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable { onBack() }, contentAlignment = Alignment.Center) {
                 AtcIcon(AtcIcons.Back, c.ink, 24.dp)
             }
         } else Spacer(Modifier.width(8.dp))
@@ -96,6 +109,8 @@ fun AtcTextField(
     label: String, value: String, onChange: (String) -> Unit, placeholder: String = "",
     helper: String? = null, error: Boolean = false, singleLine: Boolean = true, minLines: Int = 1,
     modifier: Modifier = Modifier,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     val c = Atc.colors
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -111,7 +126,10 @@ fun AtcTextField(
             BasicTextField(
                 value = value, onValueChange = onChange, singleLine = singleLine, minLines = minLines,
                 textStyle = TextStyle(color = c.ink, fontSize = 16.sp, fontFamily = DmSans),
-                cursorBrush = SolidColor(c.ink), modifier = Modifier.fillMaxWidth()
+                cursorBrush = SolidColor(c.ink),
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                modifier = Modifier.fillMaxWidth()
             )
         }
         if (helper != null) Text(helper, color = if (error) c.danger else c.muted, fontSize = 13.sp)

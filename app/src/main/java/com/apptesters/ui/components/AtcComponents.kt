@@ -94,6 +94,63 @@ object AtcIcons {
         moveTo(12f, 3f); verticalLineTo(5f); moveTo(12f, 19f); verticalLineTo(21f); moveTo(3f, 12f); horizontalLineTo(5f); moveTo(19f, 12f); horizontalLineTo(21f)
     }
     val Check = strokeIcon("check") { moveTo(5f, 12f); lineTo(10f, 17f); lineTo(19f, 7f) }
+    val ExternalLink = strokeIcon("external_link") {
+        moveTo(14f, 5f); horizontalLineTo(19f); verticalLineTo(10f)
+        moveTo(10f, 14f); lineTo(19f, 5f)
+        moveTo(19f, 14f); verticalLineTo(18f); arcTo(2f, 2f, 0f, false, true, 17f, 20f)
+        horizontalLineTo(6f); arcTo(2f, 2f, 0f, false, true, 4f, 18f); verticalLineTo(7f)
+        arcTo(2f, 2f, 0f, false, true, 6f, 5f); horizontalLineTo(10f)
+    }
+    val PlayStore = strokeIcon("play_store") {
+        moveTo(7f, 4.8f); lineTo(18.5f, 11.4f); arcTo(0.7f, 0.7f, 0f, false, true, 18.5f, 12.6f)
+        lineTo(7f, 19.2f); arcTo(0.8f, 0.8f, 0f, false, true, 5.8f, 18.5f)
+        verticalLineTo(5.5f); arcTo(0.8f, 0.8f, 0f, false, true, 7f, 4.8f); close()
+    }
+    val Feedback = strokeIcon("feedback") {
+        moveTo(4f, 6f); arcTo(2f, 2f, 0f, false, true, 6f, 4f); horizontalLineTo(18f)
+        arcTo(2f, 2f, 0f, false, true, 20f, 6f); verticalLineTo(14f)
+        arcTo(2f, 2f, 0f, false, true, 18f, 16f); horizontalLineTo(9f)
+        lineTo(5f, 20f); verticalLineTo(16f); horizontalLineTo(6f)
+        arcTo(2f, 2f, 0f, false, true, 4f, 14f); close()
+        moveTo(8f, 9f); horizontalLineTo(16f)
+        moveTo(8f, 12.5f); horizontalLineTo(13f)
+    }
+    val Leave = strokeIcon("leave") {
+        moveTo(9f, 21f); horizontalLineTo(5f); arcTo(2f, 2f, 0f, false, true, 3f, 19f)
+        verticalLineTo(5f); arcTo(2f, 2f, 0f, false, true, 5f, 3f); horizontalLineTo(9f)
+        moveTo(16f, 17f); lineTo(21f, 12f); lineTo(16f, 7f)
+        moveTo(21f, 12f); horizontalLineTo(9f)
+    }
+    val Group = strokeIcon("group") {
+        moveTo(16f, 21f); verticalLineTo(19f); arcTo(4f, 4f, 0f, false, false, 12f, 15f)
+        horizontalLineTo(6f); arcTo(4f, 4f, 0f, false, false, 2f, 19f); verticalLineTo(21f)
+        moveTo(13f, 7f); arcTo(4f, 4f, 0f, true, true, 5f, 7f); arcTo(4f, 4f, 0f, true, true, 13f, 7f); close()
+        moveTo(22f, 21f); verticalLineTo(19f); arcTo(4f, 4f, 0f, false, false, 19f, 15.13f)
+        moveTo(16f, 3.13f); arcTo(4f, 4f, 0f, false, true, 16f, 10.87f)
+    }
+    val Close = strokeIcon("close") {
+        moveTo(18f, 6f); lineTo(6f, 18f)
+        moveTo(6f, 6f); lineTo(18f, 18f)
+    }
+    val Edit = strokeIcon("edit") {
+        moveTo(12f, 20f); horizontalLineTo(21f)
+        moveTo(16.5f, 3.5f); arcTo(2.12f, 2.12f, 0f, false, true, 19.5f, 6.5f)
+        lineTo(7f, 19f); lineTo(3f, 20f); lineTo(4f, 16f); close()
+    }
+    val Pause = strokeIcon("pause") {
+        moveTo(8f, 5f); verticalLineTo(19f)
+        moveTo(16f, 5f); verticalLineTo(19f)
+    }
+    val Play = strokeIcon("play") {
+        moveTo(7f, 5f); lineTo(19f, 12f); lineTo(7f, 19f); close()
+    }
+    val ShieldCheck = strokeIcon("shield_check") {
+        moveTo(12f, 3f); lineTo(20f, 6.5f); verticalLineTo(12f)
+        curveTo(20f, 16.5f, 16.5f, 19.8f, 12f, 21f)
+        curveTo(7.5f, 19.8f, 4f, 16.5f, 4f, 12f)
+        verticalLineTo(6.5f); close()
+        moveTo(9f, 12f); lineTo(11.2f, 14.2f); lineTo(15.5f, 9.8f)
+    }
 }
 
 @Composable
@@ -155,17 +212,19 @@ fun InitialsCircle(name: String, size: Dp = 44.dp) {
 fun PillButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 56.dp,
     container: Color = Atc.colors.accent, content: Color = Atc.colors.onAccent,
-    enabled: Boolean = true, outlined: Boolean = false, trailingIcon: ImageVector? = null,
+    enabled: Boolean = true, outlined: Boolean = false,
+    leadingIcon: ImageVector? = null, trailingIcon: ImageVector? = null,
 ) {
     val c = Atc.colors
     val bg = if (outlined) Color.Transparent else if (enabled) container else c.track
     val fg = if (enabled) content else c.muted
     Row(
-        modifier.height(height).clip(CircleShape).background(bg)
+        modifier.heightIn(min = height).clip(CircleShape).background(bg)
             .then(if (outlined) Modifier.border(BorderStroke(1.5.dp, if (enabled) content else c.line), CircleShape) else Modifier)
             .clickable(enabled = enabled) { onClick() }.padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
     ) {
+        if (leadingIcon != null) { AtcIcon(leadingIcon, fg, 18.dp); Spacer(Modifier.width(8.dp)) }
         Text(text, color = fg, fontWeight = FontWeight.Bold, fontSize = 15.sp, textAlign = TextAlign.Center)
         if (trailingIcon != null) { Spacer(Modifier.width(8.dp)); AtcIcon(trailingIcon, fg, 18.dp) }
     }
@@ -176,7 +235,7 @@ fun CircleIconButton(icon: ImageVector, onClick: () -> Unit, badge: Boolean = fa
     val c = Atc.colors
     Box(contentAlignment = Alignment.TopEnd) {
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(if (c.isDark) c.surfaceAlt else c.surface)
+            Modifier.size(48.dp).clip(CircleShape).background(if (c.isDark) c.surfaceAlt else c.surface)
                 .border(1.5.dp, c.line, CircleShape).clickable { onClick() },
             contentAlignment = Alignment.Center
         ) { AtcIcon(icon, c.ink) }

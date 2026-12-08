@@ -9,8 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import com.apptesters.data.repository.SettingsRepository
 
-/** Call once inside the signed-in part of the app: asks for permission and registers the FCM token. */
+/** Call once inside the signed-in part of the app: asks for permission, registers the FCM token, and syncs topics/reminders. */
 @Composable
 fun PushSetup() {
     val context = LocalContext.current
@@ -24,5 +25,13 @@ fun PushSetup() {
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         PushRegistrar.registerCurrentToken(context)
+        SettingsRepository().savePrefs(emptyMap()).onSuccess { prefs ->
+            PushRegistrar.syncNewAppsTopic(context, prefs.newApps)
+            DailyReminderScheduler.updateSchedule(
+                context = context,
+                enabled = prefs.remind,
+                remindAt = prefs.remindAt
+            )
+        }
     }
 }

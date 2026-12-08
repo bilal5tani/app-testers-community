@@ -35,10 +35,15 @@ object RealtimeFeeds {
             table = "rejoin_requests"
             filter("app_id", FilterOperator.EQ, appId)
         }
+        val statuses = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+            table = "tester_status"
+            filter("app_id", FilterOperator.EQ, appId)
+        }
         ch.subscribe()
         launch { checkIns.collect { send(Unit) } }
         launch { testers.collect { send(Unit) } }
         launch { rejoins.collect { send(Unit) } }
+        launch { statuses.collect { send(Unit) } }
         awaitClose { CoroutineScope(Dispatchers.IO).launch { runCatching { client.realtime.removeChannel(ch) } } }
     }
 
@@ -52,6 +57,21 @@ object RealtimeFeeds {
         }
         ch.subscribe()
         launch { inserts.collect { send(Unit) } }
+        awaitClose { CoroutineScope(Dispatchers.IO).launch { runCatching { client.realtime.removeChannel(ch) } } }
+    }
+
+    /** Discover & Home: live slot counts and session status updates across listed apps. */
+    fun discoverChanges(): Flow<Unit> = channelFlow {
+        val ch = client.channel("discover_live_slots")
+        val apps = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+            table = "apps"
+        }
+        val testers = ch.postgresChangeFlow<PostgresAction>(schema = "public") {
+            table = "app_testers"
+        }
+        ch.subscribe()
+        launch { apps.collect { send(Unit) } }
+        launch { testers.collect { send(Unit) } }
         awaitClose { CoroutineScope(Dispatchers.IO).launch { runCatching { client.realtime.removeChannel(ch) } } }
     }
 }

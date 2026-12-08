@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,25 +56,31 @@ private fun isToday(iso: String): Boolean {
 }
 
 internal fun iconFor(event: String) = when {
+    "new_app" in event -> AtcIcons.Compass to Color(0xFFD6F4FF)
+    "nearing" in event -> AtcIcons.ShieldCheck to Lime
     "join" in event || "approved" in event || "rejoin" in event -> AtcIcons.Plus to Lime
     "check" in event || "complet" in event || "milestone" in event || "qualif" in event -> AtcIcons.Check to Color(0xFFDCD6FF)
     "nudge" in event || "miss" in event || "remov" in event || "drop" in event || "delet" in event || "declin" in event || "denied" in event -> AtcIcons.Warn to Color(0xFFFFD9B8)
     else -> AtcIcons.Arrow to Color(0xFFFFE9A8)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(onOpenNotification: (NotificationDto) -> Unit = {}, onBack: (() -> Unit)? = null) {
     val c = Atc.colors
     val scope = rememberCoroutineScope()
     var list by remember { mutableStateOf<List<NotificationDto>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    suspend fun refresh() {
+    suspend fun refresh(isPull: Boolean = false) {
+        if (isPull) isRefreshing = true
         val r = InboxRepository().listNotifications()
         r.onSuccess { list = it; error = null }
         r.onFailure { if (list.isEmpty()) error = it.userMessage() }
         loading = false
+        isRefreshing = false
     }
 
     LaunchedEffect(Unit) {
@@ -83,59 +91,65 @@ fun NotificationsScreen(onOpenNotification: (NotificationDto) -> Unit = {}, onBa
 
     val unread = list.count { it.readAt == null }
 
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    Column(Modifier.fillMaxSize().background(c.bg), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(start = if (onBack != null) 12.dp else 20.dp, end = 12.dp, top = 16.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().widthIn(max = 640.dp).statusBarsPadding().padding(start = if (onBack != null) 12.dp else 20.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (onBack != null) {
-                Box(Modifier.size(44.dp).clip(CircleShape).clickable { onBack() }, contentAlignment = Alignment.Center) { AtcIcon(AtcIcons.Back, c.ink, 24.dp) }
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable { onBack() }, contentAlignment = Alignment.Center) { AtcIcon(AtcIcons.Back, c.ink, 24.dp) }
                 Spacer(Modifier.width(4.dp))
             }
             Text("Notifications", color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, modifier = Modifier.weight(1f), maxLines = 1)
-            Box(Modifier.clip(CircleShape).clickable(enabled = unread > 0) { scope.launch { InboxRepository().markRead(); refresh() } }.padding(horizontal = 12.dp, vertical = 12.dp)) {
+            Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(enabled = unread > 0) { scope.launch { InboxRepository().markRead(); refresh() } }.padding(horizontal = 12.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
                 Text("Mark all read", color = if (unread > 0) c.ink else c.muted, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
         }
-        when {
-            loading -> LoadingBox()
-            error != null -> ErrorBox(error!!, onRetry = { loading = true; scope.launch { refresh() } })
-            list.isEmpty() -> EmptyBox("No notifications yet.")
-            else -> Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp)
-            ) {
-                val (today, earlier) = list.partition { isToday(it.createdAt) }
-                listOf("Today" to today, "Earlier" to earlier).filter { it.second.isNotEmpty() }.forEach { (title, items) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(title.uppercase(), color = c.muted, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.8.sp)
-                        AtcCard {
-                            items.forEachIndexed { i, n ->
-                                if (i > 0) HorizontalDivider(color = c.divider)
-                                val isUnread = n.readAt == null
-                                val (icon, bg) = iconFor(n.event)
-                                Row(
-                                    Modifier.fillMaxWidth().clickable {
-                                        scope.launch {
-                                            onOpenNotification(n)
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = { scope.launch { refresh(isPull = true) } },
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
+            when {
+                loading && list.isEmpty() -> LoadingBox(Modifier.fillMaxSize())
+                error != null && list.isEmpty() -> ErrorBox(error!!, onRetry = { loading = true; scope.launch { refresh() } }, modifier = Modifier.fillMaxSize())
+                list.isEmpty() -> EmptyBox("No notifications yet.", Modifier.fillMaxSize())
+                else -> Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Column(Modifier.fillMaxWidth().widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                        val (today, earlier) = list.partition { isToday(it.createdAt) }
+                        listOf("Today" to today, "Earlier" to earlier).filter { it.second.isNotEmpty() }.forEach { (title, items) ->
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(title.uppercase(), color = c.muted, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 0.8.sp)
+                                AtcCard {
+                                    items.forEachIndexed { i, n ->
+                                        if (i > 0) HorizontalDivider(color = c.divider)
+                                        val isUnread = n.readAt == null
+                                        val (icon, bg) = iconFor(n.event)
+                                        Row(
+                                            Modifier.fillMaxWidth().clickable {
+                                                scope.launch { onOpenNotification(n) }
+                                            }.padding(14.dp),
+                                            verticalAlignment = Alignment.Top
+                                        ) {
+                                            Box(Modifier.size(40.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+                                                AtcIcon(icon, Color(0xFF121212), 20.dp)
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    n.title.ifBlank { n.event.replace('_', ' ').replaceFirstChar { it.uppercase() } },
+                                                    color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 20.sp
+                                                )
+                                                if (n.body.isNotBlank()) Text(n.body, color = c.ink, fontSize = 14.sp, lineHeight = 19.sp)
+                                                Text(ago(n.createdAt), color = c.muted, fontSize = 13.sp)
+                                            }
+                                            if (isUnread) {
+                                                Box(Modifier.padding(top = 6.dp, start = 8.dp).size(10.dp).clip(CircleShape).background(if (c.isDark) c.accent else c.ink))
+                                            }
                                         }
-                                    }.padding(14.dp),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Box(Modifier.size(40.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
-                                        AtcIcon(icon, Color(0xFF121212), 20.dp)
-                                    }
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            n.title.ifBlank { n.event.replace('_', ' ').replaceFirstChar { it.uppercase() } },
-                                            color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 20.sp
-                                        )
-                                        if (n.body.isNotBlank()) Text(n.body, color = c.ink, fontSize = 14.sp, lineHeight = 19.sp)
-                                        Text(ago(n.createdAt), color = c.muted, fontSize = 13.sp)
-                                    }
-                                    if (isUnread) {
-                                        Box(Modifier.padding(top = 6.dp, start = 8.dp).size(10.dp).clip(CircleShape).background(if (c.isDark) c.accent else c.ink))
                                     }
                                 }
                             }

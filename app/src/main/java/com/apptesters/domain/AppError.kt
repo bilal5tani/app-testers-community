@@ -18,6 +18,7 @@ sealed class AppError : Exception() {
     data object Blocked : AppError()
     data object RejoinNeedsApproval : AppError()
     data object RejoinDenied : AppError()
+    data object TestFirstRequired : AppError()
     data object Network : AppError()
     data class Unknown(override val message: String) : AppError()
 
@@ -40,6 +41,7 @@ sealed class AppError : Exception() {
                 msg.contains("invalid_input") -> InvalidInput
                 msg.contains("rejoin_needs_approval") -> RejoinNeedsApproval
                 msg.contains("rejoin_denied") -> RejoinDenied
+                msg.contains("test_first_required") -> TestFirstRequired
                 msg.contains("blocked") -> Blocked
                 msg.contains("Unable to resolve host") || msg.contains("timeout", ignoreCase = true) ||
                     msg.contains("Failed to connect") -> Network

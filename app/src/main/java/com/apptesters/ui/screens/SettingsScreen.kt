@@ -1,16 +1,19 @@
 package com.apptesters.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -36,6 +39,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
+    var confirmLogout by remember { mutableStateOf(false) }
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
     }
@@ -43,10 +47,25 @@ fun SettingsScreen(
         ProfileRepository().getProfile().getOrNull()?.let { name = it.profile.displayName; username = it.profile.username ?: "" }
     }
 
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            title = { Text("Log out?") },
+            text = { Text("You will need to sign in again with Google to access your tests.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmLogout = false
+                    scope.launch { runCatching { AuthRepository(context).signOut() } }
+                }) { Text("Log out", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Cancel") } }
+        )
+    }
+
+    Column(Modifier.fillMaxSize().background(c.bg), horizontalAlignment = Alignment.CenterHorizontally) {
         AtcTopBar(onBack = onBack, title = null) {}
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+            Modifier.weight(1f).fillMaxWidth().widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
             Text("Settings", color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, modifier = Modifier.padding(start = 4.dp))
@@ -83,8 +102,8 @@ fun SettingsScreen(
             }
 
             PillButton(
-                "Log out", { scope.launch { runCatching { AuthRepository(context).signOut() } } },
-                Modifier.fillMaxWidth(), 52.dp, outlined = true, content = c.ink
+                "Log out", { confirmLogout = true },
+                Modifier.fillMaxWidth().testTag("logout_button"), 52.dp, outlined = true, content = c.ink
             )
             Text("App Testers Community · v$version", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }

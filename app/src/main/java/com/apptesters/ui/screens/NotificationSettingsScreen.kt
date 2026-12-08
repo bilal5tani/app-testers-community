@@ -14,16 +14,20 @@ import com.apptesters.ui.theme.Bricolage
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apptesters.data.dto.NotificationPrefsDto
 import com.apptesters.data.repository.SettingsRepository
 import com.apptesters.domain.userMessage
+import com.apptesters.push.DailyReminderScheduler
+import com.apptesters.push.PushRegistrar
 import kotlinx.coroutines.launch
 
 @Composable
 fun NotificationSettingsScreen(onBack: () -> Unit = {}) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var prefs by remember { mutableStateOf(NotificationPrefsDto()) }
@@ -31,18 +35,36 @@ fun NotificationSettingsScreen(onBack: () -> Unit = {}) {
 
     LaunchedEffect(Unit) {
         // an empty update returns the current row
-        SettingsRepository().savePrefs(emptyMap()).onSuccess { prefs = it }
+        SettingsRepository().savePrefs(emptyMap()).onSuccess {
+            prefs = it
+            DailyReminderScheduler.updateSchedule(context, enabled = it.remind, remindAt = it.remindAt)
+            PushRegistrar.syncNewAppsTopic(context, it.newApps)
+        }
         loaded = true
     }
 
     fun save(key: String, value: Boolean, apply: (NotificationPrefsDto) -> NotificationPrefsDto) {
         val old = prefs
         prefs = apply(old)
+        if (key == "remind") {
+            DailyReminderScheduler.updateSchedule(context, enabled = value, remindAt = prefs.remindAt)
+        }
         scope.launch {
+            if (key == "new_apps") PushRegistrar.syncNewAppsTopic(context, value)
             val r = SettingsRepository().savePrefs(mapOf(key to value))
-            r.onSuccess { prefs = it }
+            r.onSuccess {
+                prefs = it
+                DailyReminderScheduler.updateSchedule(context, enabled = it.remind, remindAt = it.remindAt)
+                PushRegistrar.syncNewAppsTopic(context, it.newApps)
+            }
             r.onFailure {
                 prefs = old
+                if (key == "remind") {
+                    DailyReminderScheduler.updateSchedule(context, enabled = old.remind, remindAt = old.remindAt)
+                }
+                if (key == "new_apps") {
+                    PushRegistrar.syncNewAppsTopic(context, old.newApps)
+                }
                 snackbar.showSnackbar(it.userMessage())
             }
         }
@@ -68,7 +90,9 @@ fun NotificationSettingsScreen(onBack: () -> Unit = {}) {
                     HorizontalDivider(color = c.divider)
                     ToggleRow("Streak at risk", "Before you lose a day of your 14-day run", prefs.streakRisk) { save("streak_risk", it) { p -> p.copy(streakRisk = it) } }
                     HorizontalDivider(color = c.divider)
-                    ToggleRow("New apps needing testers", "When developers add apps that need testers", prefs.newApps) { save("new_apps", it) { p -> p.copy(newApps = it) } }
+                    ToggleRow("Session nearing completion", "When 1–2 days remain in a 14-day test", prefs.sessionNearingComplete) { save("session_nearing_complete", it) { p -> p.copy(sessionNearingComplete = it) } }
+                    HorizontalDivider(color = c.divider)
+                    ToggleRow("New apps needing testers", "Real-time alerts when developers post new apps", prefs.newApps) { save("new_apps", it) { p -> p.copy(newApps = it) } }
                 }
                 Group("When I am a developer") {
                     ToggleRow("Tester joined or left", "Someone opted in to or left your test", prefs.testerJoined) { save("tester_joined", it) { p -> p.copy(testerJoined = it) } }

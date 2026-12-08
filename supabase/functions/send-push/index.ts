@@ -15,6 +15,7 @@ const PREF_FOR_TYPE: Record<string, string | null> = {
   tester_missed: "tester_missed",
   reached_target: "reached_target",
   period_complete: "period_complete",
+  session_nearing_complete: "session_nearing_complete",
   new_apps: "new_apps",
   remind: "remind",
   streak_risk: "streak_risk",
@@ -24,12 +25,13 @@ const PREF_FOR_TYPE: Record<string, string | null> = {
   dropped: null,
 };
 
-// notification type -> Android channel (created in the app, plan section 7)
+// notification type -> Android channel (must match Notifications.kt)
 const CHANNEL_FOR_TYPE: Record<string, string> = {
   remind: "reminders",
   streak_risk: "reminders",
   nudge: "reminders",
-  new_apps: "social",
+  new_apps: "new_apps_alerts",
+  session_nearing_complete: "session_alerts",
   weekly: "social",
 };
 
@@ -84,6 +86,43 @@ Deno.serve(async (req) => {
     if (!secret || req.headers.get("x-webhook-secret") !== secret) return json({ error: "unauthorized" }, 401);
 
     const payload = await req.json();
+    const saRaw = Deno.env.get("FCM_SERVICE_ACCOUNT");
+    if (!saRaw) return json({ status: "fcm_not_configured" }, 500);
+    const sa = JSON.parse(saRaw);
+    const accessToken = await getAccessToken(sa);
+
+    // Optional topic broadcast mode (e.g. direct trigger for topic "new_apps")
+    if (payload?.topic && payload?.title) {
+      const topicType = String(payload.type ?? "new_apps");
+      const topicChannel = CHANNEL_FOR_TYPE[topicType] ?? "progress";
+      const topicRes = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: {
+            topic: String(payload.topic),
+            notification: { title: String(payload.title), body: String(payload.body ?? "") },
+            data: {
+              type: topicType,
+              title: String(payload.title),
+              body: String(payload.body ?? ""),
+              route: String(payload.route ?? "discover"),
+              app_id: String(payload.app_id ?? ""),
+            },
+            android: {
+              priority: "HIGH",
+              notification: { channel_id: topicChannel },
+            },
+          },
+        }),
+      });
+      if (!topicRes.ok) {
+        const err = await topicRes.text();
+        return json({ error: err }, topicRes.status);
+      }
+      return json({ status: "ok", mode: "topic", topic: payload.topic });
+    }
+
     const rec = payload?.record;
     if (!rec?.user_id || !rec?.type) return json({ error: "bad_payload" }, 400);
 
@@ -92,24 +131,29 @@ Deno.serve(async (req) => {
     // preference check (the inbox row already exists either way)
     const prefKey = rec.type in PREF_FOR_TYPE ? PREF_FOR_TYPE[rec.type] : null;
     if (prefKey) {
-      const { data: prefs } = await admin.from("notification_prefs").select(prefKey).eq("user_id", rec.user_id).maybeSingle();
-      if (prefs && (prefs as Record<string, unknown>)[prefKey] === false) return json({ status: "skipped_by_pref" });
+      const { data: prefs, error: prefErr } = await admin
+        .from("notification_prefs")
+        .select("*")
+        .eq("user_id", rec.user_id)
+        .maybeSingle();
+      if (!prefErr && prefs && prefKey in prefs && (prefs as Record<string, unknown>)[prefKey] === false) {
+        return json({ status: "skipped_by_pref" });
+      }
     }
 
     const { data: devices } = await admin.from("devices").select("id, fcm_token").eq("user_id", rec.user_id);
     if (!devices?.length) return json({ status: "no_devices" });
 
-    const saRaw = Deno.env.get("FCM_SERVICE_ACCOUNT");
-    if (!saRaw) return json({ status: "fcm_not_configured" }, 500);
-    const sa = JSON.parse(saRaw);
-    const accessToken = await getAccessToken(sa);
-
     const data: Record<string, string> = {
       type: String(rec.type),
       notification_id: String(rec.id ?? ""),
+      title: String(rec.title ?? ""),
+      body: String(rec.body ?? ""),
       route: String(rec.data?.route ?? "notifications"),
+      app_id: String(rec.data?.app_id ?? ""),
     };
 
+    const channelId = CHANNEL_FOR_TYPE[rec.type] ?? "progress";
     let sent = 0;
     const dead: string[] = [];
     await Promise.all(devices.map(async (d: { id: string; fcm_token: string }) => {
@@ -123,7 +167,7 @@ Deno.serve(async (req) => {
             data,
             android: {
               priority: "HIGH",
-              notification: { channel_id: CHANNEL_FOR_TYPE[rec.type] ?? "progress" },
+              notification: { channel_id: channelId },
             },
           },
         }),

@@ -1,36 +1,57 @@
 package com.apptesters.ui.screens
 
-import android.content.Intent
-import android.net.Uri
+import android.util.Patterns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
-import com.apptesters.ui.components.*
-import com.apptesters.ui.theme.Atc
-import com.apptesters.ui.theme.Bricolage
-import coil.compose.AsyncImage
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
+import com.apptesters.data.AuthRepository
 import com.apptesters.data.dto.AppDetailResponseDto
+import com.apptesters.data.dto.AppInfoDto
 import com.apptesters.data.repository.AppsRepository
 import com.apptesters.data.repository.HomeRepository
+import com.apptesters.data.repository.ProfileRepository
 import com.apptesters.data.repository.SettingsRepository
+import com.apptesters.domain.AppInstallVerifier
+import com.apptesters.domain.InstallVerificationManager
 import com.apptesters.domain.userMessage
+import com.apptesters.ui.components.*
+import com.apptesters.ui.theme.Atc
+import com.apptesters.ui.theme.Bricolage
+import com.apptesters.ui.theme.Lime
 import kotlinx.coroutines.launch
 
+private val EDIT_CATEGORIES = listOf("tools", "games", "education", "lifestyle", "other")
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppDetailScreen(
     appId: String,
@@ -38,22 +59,42 @@ fun AppDetailScreen(
     onNavigateToLiveProgress: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var detail by remember { mutableStateOf<AppDetailResponseDto?>(null) }
     var loading by remember { mutableStateOf(true) }
+    var isRefreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var editOpen by remember { mutableStateOf(false) }
+    var installRequiredPrompt by remember { mutableStateOf(false) }
+    var playEmailPromptOpen by remember { mutableStateOf(false) }
+    var myPlayEmail by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) } // report_app | report_dev | block_dev | feedback
+    var resumeTick by remember { mutableIntStateOf(0) }
 
-    suspend fun refresh() {
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
+    suspend fun refresh(isPull: Boolean = false) {
+        if (isPull) isRefreshing = true
         val r = AppsRepository().getAppDetail(appId)
         r.onSuccess { detail = it; error = null }
-        r.onFailure { if (detail == null) error = it.userMessage() }
+        r.onFailure {
+            if (detail == null) error = it.userMessage()
+            else snackbar.showSnackbar(it.userMessage())
+        }
         loading = false
+        isRefreshing = false
     }
 
     fun act(ok: String, block: suspend () -> Result<*>) {
@@ -71,10 +112,31 @@ fun AppDetailScreen(
     }
 
     fun open(url: String) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        if (!AppInstallVerifier.openExternalUrl(context, url)) {
+            scope.launch { snackbar.showSnackbar("Could not open link on this device.") }
+        }
     }
 
-    LaunchedEffect(appId) { refresh() }
+    LaunchedEffect(appId) {
+        refresh()
+        myPlayEmail = ProfileRepository().getProfile().getOrNull()?.private?.playEmail
+    }
+
+    val current = detail
+    val installedPkgInfo = remember(current?.app?.packageName, resumeTick) {
+        current?.app?.packageName?.let { AppInstallVerifier.verifyPackage(context, it) }
+    }
+    val installedLocally = installedPkgInfo?.isInstalled == true
+
+    // Auto-sync verified install status to Supabase `tester_status` when enrolled tester returns with app installed
+    LaunchedEffect(current?.app?.id, current?.myEnrollment?.status, installedLocally) {
+        val enr = current?.myEnrollment
+        val pkg = current?.app?.packageName ?: return@LaunchedEffect
+        if (enr != null && enr.status == "joined" && installedLocally && !enr.installedVerified) {
+            InstallVerificationManager().verifyAndSync(context, appId, pkg)
+            refresh()
+        }
+    }
 
     if (confirmLeave) {
         AlertDialog(
@@ -112,7 +174,94 @@ fun AppDetailScreen(
         )
     }
 
-    val current = detail
+    if (installRequiredPrompt && current != null) {
+        AlertDialog(
+            onDismissRequest = { installRequiredPrompt = false },
+            title = { Text("Install ${current.app.title} first") },
+            text = {
+                Text("Daily check-in verifies that ${current.app.title} (${current.app.packageName}) is installed on your phone. Join the Google Group, opt in on Play Store, install the app, and then tap Check in.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    installRequiredPrompt = false
+                    open(current.app.playStoreUrl)
+                }) { Text("Open Play Store invite") }
+            },
+            dismissButton = {
+                TextButton(onClick = { installRequiredPrompt = false }) { Text("Close") }
+            }
+        )
+    }
+
+    if (playEmailPromptOpen && current != null) {
+        val defaultEmail = remember {
+            myPlayEmail?.takeIf { it.isNotBlank() }
+                ?: AuthRepository(context).currentUser?.email.orEmpty()
+        }
+        var emailInput by remember { mutableStateOf(defaultEmail) }
+        val emailOk = emailInput.trim().isNotEmpty() && Patterns.EMAIL_ADDRESS.matcher(emailInput.trim()).matches()
+        AlertDialog(
+            onDismissRequest = { playEmailPromptOpen = false },
+            title = { Text("Add your Play Store email") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Developers add this Gmail address to their closed test group so Play Store lets you install the app.")
+                    AtcTextField(
+                        label = "Play account email",
+                        value = emailInput,
+                        onChange = { emailInput = it },
+                        placeholder = "you@gmail.com",
+                        helper = if (emailInput.isNotEmpty() && !emailOk) "Enter a valid email address" else null,
+                        error = emailInput.isNotEmpty() && !emailOk,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = emailOk && !busy,
+                    onClick = {
+                        playEmailPromptOpen = false
+                        val clean = emailInput.trim()
+                        scope.launch {
+                            busy = true
+                            val profRes = ProfileRepository().updateProfile(playEmail = clean)
+                            if (profRes.isSuccess) {
+                                myPlayEmail = clean
+                                val joinRes = AppsRepository().joinApp(appId)
+                                busy = false
+                                if (joinRes.isSuccess) {
+                                    snackbar.showSnackbar("Joined! Your 14-day test starts today.")
+                                    refresh()
+                                } else {
+                                    snackbar.showSnackbar(joinRes.exceptionOrNull()?.userMessage() ?: "Could not join.")
+                                }
+                            } else {
+                                busy = false
+                                snackbar.showSnackbar(profRes.exceptionOrNull()?.userMessage() ?: "Could not save email.")
+                            }
+                        }
+                    }
+                ) { Text("Save & Join test") }
+            },
+            dismissButton = {
+                TextButton(onClick = { playEmailPromptOpen = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (editOpen && current != null) {
+        EditAppDialog(
+            app = current.app,
+            busy = busy,
+            onDismiss = { editOpen = false },
+            onSave = { fields ->
+                editOpen = false
+                act("App details updated.") { AppsRepository().updateApp(appId, fields) }
+            }
+        )
+    }
+
     when (dialog) {
         "report_app" -> ReasonDialog(
             title = "Report this app", label = "What is wrong?", submitLabel = "Report",
@@ -163,11 +312,36 @@ fun AppDetailScreen(
         Column(Modifier.fillMaxSize()) {
             AtcTopBar(onBack = onBack) {
                 if (d?.isOwner == true) {
+                    val isPaused = d.app.status == "paused"
+                    val isCompleted = d.app.status == "completed"
                     Box {
-                        Box(Modifier.size(44.dp).clip(CircleShape).clickable { menuOpen = true }, contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).clickable { menuOpen = true }
+                                .testTag("owner_menu_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
                             AtcIcon(AtcIcons.More, c.ink, 22.dp)
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (!isCompleted) {
+                                DropdownMenuItem(
+                                    text = { Text("Edit app details") },
+                                    leadingIcon = { AtcIcon(AtcIcons.Edit, c.ink, 18.dp) },
+                                    onClick = { menuOpen = false; editOpen = true }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (isPaused) "Resume testing" else "Pause testing") },
+                                    leadingIcon = { AtcIcon(if (isPaused) AtcIcons.Play else AtcIcons.Pause, c.ink, 18.dp) },
+                                    onClick = {
+                                        menuOpen = false
+                                        val next = if (isPaused) "active" else "paused"
+                                        act(if (isPaused) "Testing resumed." else "App paused.") {
+                                            AppsRepository().updateApp(appId, mapOf("status" to next))
+                                        }
+                                    }
+                                )
+                                HorizontalDivider(color = c.divider)
+                            }
                             DropdownMenuItem(
                                 text = { Text("Delete app", color = MaterialTheme.colorScheme.error) },
                                 onClick = { menuOpen = false; confirmDelete = true }
@@ -177,7 +351,7 @@ fun AppDetailScreen(
                 }
                 if (d?.isOwner == false) {
                     Box {
-                        Box(Modifier.size(44.dp).clip(CircleShape).clickable { menuOpen = true }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(48.dp).clip(CircleShape).clickable { menuOpen = true }, contentAlignment = Alignment.Center) {
                             AtcIcon(AtcIcons.More, c.ink, 22.dp)
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -195,114 +369,283 @@ fun AppDetailScreen(
                     val app = d.app
                     val enr = d.myEnrollment
                     val joinedNow = enr != null && enr.status == "joined"
-                    Column(
-                        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(22.dp)
+                    val isInstalled = installedLocally || enr?.installedVerified == true
+                    PullToRefreshBox(
+                        isRefreshing = isRefreshing,
+                        onRefresh = { scope.launch { refresh(isPull = true) } },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
-                        // Title
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            AppIcon(app.iconUrl, app.title, 80.dp)
-                            Spacer(Modifier.width(16.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(app.title, color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 30.sp)
-                                Text("by ${d.owner.displayName} · ${app.category.replaceFirstChar { it.uppercase() }}", color = c.muted, fontSize = 14.sp)
-                                Text(app.packageName, color = c.muted, fontSize = 12.sp, maxLines = 1)
-                            }
-                        }
-
-                        // Hero
                         Column(
-                            Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(c.heroBg).padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                            Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                Text("${app.joinedCount}", color = c.heroInk, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 44.sp, lineHeight = 44.sp)
-                                Spacer(Modifier.width(8.dp))
-                                Text("of ${app.testersNeeded} testers joined", color = c.heroMuted, fontSize = 16.sp, modifier = Modifier.padding(bottom = 4.dp))
-                                Spacer(Modifier.weight(1f))
-                                Text("Day ${app.qualifiedDays} / 14", color = c.heroAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
-                            }
-                            SegmentBar(app.qualifiedDays, 14, c.heroSegOn, c.heroSegOff)
-                            Text(
-                                "${app.spotsLeft} spots left. Testing must run 14 days in a row for the developer to apply for production.",
-                                color = c.heroMuted, fontSize = 13.sp
-                            )
-                        }
-
-                        if (!app.description.isNullOrBlank()) {
-                            Text(app.description, color = c.ink, fontSize = 14.sp, lineHeight = 20.sp)
-                        }
-
-                        // Your testing (joined)
-                        if (joinedNow && enr != null) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SectionHeader("Your testing", "Streak ${enr.streak}")
-                                AtcCard {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text("Day ${enr.daysDone} of 14", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                        ThinBar(enr.daysDone / 14f)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            PillButton("Play Store page", { open(app.playStoreUrl) }, Modifier.weight(1f), height = 44.dp, outlined = true, content = c.ink)
-                                            PillButton("Feedback", { dialog = "feedback" }, Modifier.weight(1f), height = 44.dp, outlined = true, content = c.ink)
+                            Column(
+                                Modifier.fillMaxWidth().widthIn(max = 640.dp),
+                                verticalArrangement = Arrangement.spacedBy(22.dp)
+                            ) {
+                                // Title
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    AppIcon(app.iconUrl, app.title, 80.dp)
+                                    Spacer(Modifier.width(16.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(app.title, color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 30.sp)
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text("by ${d.owner.displayName} · ${app.category.replaceFirstChar { it.uppercase() }}", color = c.muted, fontSize = 14.sp)
+                                            if (d.owner.activeToday) {
+                                                Box(Modifier.clip(CircleShape).background(Lime.copy(alpha = 0.25f)).padding(horizontal = 7.dp, vertical = 2.dp)) {
+                                                    Text("Active today", color = if (c.isDark) Lime else Color(0xFF121212), fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                                                }
+                                            }
                                         }
-                                        PillButton("Leave test", { confirmLeave = true }, Modifier.fillMaxWidth(), height = 44.dp, outlined = true, content = c.danger, enabled = !busy)
+                                        Text(app.packageName, color = c.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
-                            }
-                        }
 
-                        // How testing works
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SectionHeader("How testing works")
-                            AtcCard {
-                                val steps = listOf(
-                                    "Join the Google Group" to "The developer shares a group link. Joining it gives your Google account access to the test.",
-                                    "Accept the testing invite" to "Open the Play Store opt-in link and tap Become a tester.",
-                                    "Install and open the app" to "Download it from Google Play on your Android phone.",
-                                    "Check in every day" to "Open the app once a day for 14 days and tap Check in here. Leave feedback whenever you find a bug."
-                                )
-                                steps.forEachIndexed { i, (t, b) ->
-                                    if (i > 0) HorizontalDivider(color = c.divider)
-                                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
-                                        Box(Modifier.size(32.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
-                                            Text("${i + 1}", color = c.onAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                // Hero
+                                Column(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.heroBg).padding(18.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.Bottom) {
+                                        Text("${app.joinedCount}", color = c.heroInk, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 44.sp, lineHeight = 44.sp)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("of ${app.testersNeeded} testers joined", color = c.heroMuted, fontSize = 16.sp, modifier = Modifier.padding(bottom = 4.dp))
+                                        Spacer(Modifier.weight(1f))
+                                        Text("Day ${app.qualifiedDays} / ${app.requiredDays}", color = c.heroAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
+                                    }
+                                    SegmentBar(app.qualifiedDays, app.requiredDays.coerceAtLeast(1), c.heroSegOn, c.heroSegOff)
+                                    Text(
+                                        when {
+                                            app.status == "paused" -> "Testing is paused by the developer right now."
+                                            app.status == "completed" -> "14-day closed testing complete! Ready to apply for Play Store Production."
+                                            app.spotsLeft > 0 -> "${app.spotsLeft} spots left. Once all ${app.testersNeeded} seats fill, Google's ${app.requiredDays}-day closed test counter runs continuously."
+                                            else -> "All ${app.testersNeeded} tester spots are filled. Daily check-ins keep the ${app.requiredDays}-day run qualified."
+                                        },
+                                        color = c.heroMuted, fontSize = 13.sp, lineHeight = 18.sp
+                                    )
+                                }
+
+                                if (d.isOwner && app.status == "completed") {
+                                    AtcCard {
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                AtcIcon(AtcIcons.ShieldCheck, if (c.isDark) Lime else Color(0xFF1B5E20), 20.dp)
+                                                Text("Production Readiness Checklist", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                            }
+                                            Text(
+                                                "1. Review tester feedback in your Inbox.\n2. Confirm ${app.testersNeeded}+ opted-in testers completed 14 days in Play Console.\n3. Tap 'Apply for production' inside Play Console.",
+                                                color = c.muted, fontSize = 13.sp, lineHeight = 19.sp
+                                            )
                                         }
-                                        Spacer(Modifier.width(14.dp))
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(t, color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                            Text(b, color = c.muted, fontSize = 13.sp, lineHeight = 18.sp)
-                                            if (i == 0 && !d.isOwner) {
-                                                Text(
-                                                    "Open Google Group", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                                                    modifier = Modifier.clickable { open(app.googleGroupUrl) }.padding(vertical = 8.dp)
-                                                )
+                                    }
+                                }
+
+                                if (!app.description.isNullOrBlank()) {
+                                    Text(app.description, color = c.ink, fontSize = 14.sp, lineHeight = 20.sp)
+                                }
+
+                                // Your testing (joined)
+                                if (joinedNow && enr != null) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        SectionHeader("Your testing", "Streak ${enr.streak}d")
+                                        AtcCard {
+                                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                                Row(
+                                                    Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Text("Day ${enr.daysDone} of ${app.requiredDays}", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                                    Box(
+                                                        Modifier
+                                                            .clip(CircleShape)
+                                                            .background(c.surfaceAlt)
+                                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                                    ) {
+                                                        Text(
+                                                            "${((enr.daysDone / app.requiredDays.coerceAtLeast(1).toFloat()) * 100).toInt().coerceIn(0, 100)}% complete",
+                                                            color = c.muted,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontSize = 12.sp
+                                                        )
+                                                    }
+                                                }
+                                                ThinBar(enr.daysDone / app.requiredDays.coerceAtLeast(1).toFloat())
+
+                                                // Readiness pills
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    ReadinessPill(
+                                                        label = if (!myPlayEmail.isNullOrBlank()) "Email ✓" else "Add email",
+                                                        ok = !myPlayEmail.isNullOrBlank(),
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    ReadinessPill(
+                                                        label = if (isInstalled) "Installed ✓" else "Not installed",
+                                                        ok = isInstalled,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    ReadinessPill(
+                                                        label = if (enr.checkedToday) "Today ✓" else "Check-in due",
+                                                        ok = enr.checkedToday,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+
+                                                HorizontalDivider(color = c.divider)
+
+                                                if (installedLocally) {
+                                                    DetailActionButton(
+                                                        label = "Open installed app",
+                                                        leadingIcon = AtcIcons.Play,
+                                                        onClick = {
+                                                            if (AppInstallVerifier.launchApp(context, app.packageName)) {
+                                                                scope.launch {
+                                                                    InstallVerificationManager().verifyAndSync(context, appId, app.packageName, opened = true)
+                                                                    refresh()
+                                                                }
+                                                            } else {
+                                                                scope.launch { snackbar.showSnackbar("Could not launch ${app.title}.") }
+                                                            }
+                                                        },
+                                                        modifier = Modifier.fillMaxWidth().testTag("open_installed_app_button")
+                                                    )
+                                                }
+
+                                                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                                    val sideBySide = maxWidth >= 320.dp
+                                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                        if (sideBySide) {
+                                                            Row(
+                                                                Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                            ) {
+                                                                DetailActionButton(
+                                                                    label = "Play Store",
+                                                                    leadingIcon = AtcIcons.PlayStore,
+                                                                    trailingIcon = AtcIcons.ExternalLink,
+                                                                    onClick = { open(app.playStoreUrl) },
+                                                                    modifier = Modifier.weight(1f).testTag("play_store_button")
+                                                                )
+                                                                DetailActionButton(
+                                                                    label = "Feedback",
+                                                                    leadingIcon = AtcIcons.Feedback,
+                                                                    onClick = { dialog = "feedback" },
+                                                                    modifier = Modifier.weight(1f).testTag("feedback_button")
+                                                                )
+                                                            }
+                                                        } else {
+                                                            DetailActionButton(
+                                                                label = "Play Store page",
+                                                                leadingIcon = AtcIcons.PlayStore,
+                                                                trailingIcon = AtcIcons.ExternalLink,
+                                                                onClick = { open(app.playStoreUrl) },
+                                                                modifier = Modifier.fillMaxWidth().testTag("play_store_button")
+                                                            )
+                                                            DetailActionButton(
+                                                                label = "Feedback",
+                                                                leadingIcon = AtcIcons.Feedback,
+                                                                onClick = { dialog = "feedback" },
+                                                                modifier = Modifier.fillMaxWidth().testTag("feedback_button")
+                                                            )
+                                                        }
+                                                        DetailActionButton(
+                                                            label = "Leave test",
+                                                            leadingIcon = AtcIcons.Leave,
+                                                            onClick = { confirmLeave = true },
+                                                            enabled = !busy,
+                                                            isDanger = true,
+                                                            modifier = Modifier.fillMaxWidth().testTag("leave_test_button")
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
-                        }
 
-                        // Testers so far
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SectionHeader("Testers so far")
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (d.testerFaces.isNotEmpty()) {
-                                    Row {
-                                        d.testerFaces.take(6).forEachIndexed { i, f ->
-                                            val m = Modifier.offset(x = (-10 * i).dp)
-                                            Box(m.size(40.dp).clip(CircleShape).border(2.dp, c.bg, CircleShape).background(tintFor(f.displayName)), contentAlignment = Alignment.Center) {
-                                                if (!f.avatarUrl.isNullOrBlank()) AsyncImage(f.avatarUrl, f.displayName, Modifier.fillMaxSize())
-                                                else Text(f.displayName.trim().take(2).uppercase(), color = Color(0xFF121212), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                // How testing works (step-by-step timeline)
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    SectionHeader("How testing works", "4 steps")
+                                    AtcCard {
+                                        Column(Modifier.padding(16.dp)) {
+                                            TestingStepRow(
+                                                stepNumber = 1,
+                                                title = "Join the Google Group",
+                                                description = "The developer shares a group link. Joining it gives your Google account access to the test.",
+                                                isLast = false
+                                            ) {
+                                                if (!d.isOwner) {
+                                                    DetailActionButton(
+                                                        label = "Open Google Group",
+                                                        leadingIcon = AtcIcons.Group,
+                                                        trailingIcon = AtcIcons.ExternalLink,
+                                                        onClick = { open(app.googleGroupUrl) },
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .testTag("open_google_group_button")
+                                                    )
+                                                }
                                             }
+                                            TestingStepRow(
+                                                stepNumber = 2,
+                                                title = "Accept the testing invite",
+                                                description = "Open the Play Store opt-in link and tap Become a tester.",
+                                                isLast = false
+                                            ) {
+                                                if (!d.isOwner) {
+                                                    DetailActionButton(
+                                                        label = "Open Play Store invite",
+                                                        leadingIcon = AtcIcons.PlayStore,
+                                                        trailingIcon = AtcIcons.ExternalLink,
+                                                        onClick = { open(app.playStoreUrl) },
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .testTag("open_play_invite_button")
+                                                    )
+                                                }
+                                            }
+                                            TestingStepRow(
+                                                stepNumber = 3,
+                                                title = if (isInstalled) "Installed on this device ✓" else "Install and open the app",
+                                                description = if (isInstalled) "Verified on this phone. Your install status is visible to the app owner."
+                                                else "Download it from Google Play on your Android phone to unlock daily check-ins.",
+                                                isLast = false
+                                            )
+                                            TestingStepRow(
+                                                stepNumber = 4,
+                                                title = "Check in every day",
+                                                description = "Open the app once a day for 14 days and tap Check in here. Leave feedback whenever you find a bug.",
+                                                isLast = true
+                                            )
                                         }
                                     }
-                                    Spacer(Modifier.width(12.dp))
                                 }
-                                Text(
-                                    if (d.testerFaces.isEmpty()) "No testers yet. Be the first." else "Progress is shared live with the developer.",
-                                    color = c.muted, fontSize = 13.sp
-                                )
+
+                                // Testers so far
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    SectionHeader("Testers so far")
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (d.testerFaces.isNotEmpty()) {
+                                            Row {
+                                                d.testerFaces.take(6).forEachIndexed { i, f ->
+                                                    val m = Modifier.offset(x = (-10 * i).dp)
+                                                    Box(m.size(40.dp).clip(CircleShape).border(2.dp, c.bg, CircleShape).background(tintFor(f.displayName)), contentAlignment = Alignment.Center) {
+                                                        if (!f.avatarUrl.isNullOrBlank()) AsyncImage(f.avatarUrl, f.displayName, Modifier.fillMaxSize())
+                                                        else Text(f.displayName.trim().take(2).uppercase(), color = Color(0xFF121212), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                                    }
+                                                }
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                        }
+                                        Text(
+                                            if (d.testerFaces.isEmpty()) "No testers yet. Be the first." else "Progress and install status are shared live with the developer.",
+                                            color = c.muted, fontSize = 13.sp
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -311,47 +654,77 @@ fun AppDetailScreen(
                     Column(
                         Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding()
                             .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        HorizontalDivider(color = c.navBorder, modifier = Modifier.offset(y = (-12).dp).fillMaxWidth())
-                        val ctaBg = if (c.isDark) c.accent else c.ink
-                        val ctaFg = if (c.isDark) c.onAccent else c.accent
-                        when {
-                            d.isOwner -> PillButton("View live progress", { onNavigateToLiveProgress(app.id) }, Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg)
-                            joinedNow && enr != null -> {
-                                PillButton(
-                                    if (enr.checkedToday) "Checked in today ✓" else "Check in for today",
-                                    { act("Checked in for today.") { HomeRepository().checkIn(app.id) } },
-                                    Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg, enabled = !busy && !enr.checkedToday
-                                )
-                                Text("Streak ${enr.streak} days. Check in once a day to keep it.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                            }
-                            enr != null && enr.status == "dropped" -> {
-                                when (d.myRejoin) {
-                                    "pending" -> {
-                                        PillButton("Request sent", {}, Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg, enabled = false)
-                                        Text("Waiting for the developer to approve.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                                    }
-                                    "denied" -> Text("The developer declined your request to rejoin.", color = c.muted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                                    else -> {
-                                        PillButton(
-                                            "Request to rejoin",
-                                            { act("Request sent to the developer.") { AppsRepository().requestRejoin(app.id) } },
-                                            Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg, enabled = !busy
-                                        )
-                                        Text("You left this test, so the developer has to approve your return.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                        Column(
+                            Modifier.fillMaxWidth().widthIn(max = 640.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            HorizontalDivider(color = c.navBorder, modifier = Modifier.offset(y = (-12).dp).fillMaxWidth())
+                            val ctaBg = if (c.isDark) c.accent else c.ink
+                            val ctaFg = if (c.isDark) c.onAccent else c.accent
+                            when {
+                                d.isOwner -> PillButton("View live progress", { onNavigateToLiveProgress(app.id) }, Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg)
+                                joinedNow && enr != null -> {
+                                    PillButton(
+                                        text = when {
+                                            enr.checkedToday -> "Checked in today ✓"
+                                            !installedLocally -> "Install app to check in"
+                                            else -> "Check in for today"
+                                        },
+                                        onClick = {
+                                            if (!installedLocally) {
+                                                installRequiredPrompt = true
+                                            } else {
+                                                act("Checked in for today.") {
+                                                    InstallVerificationManager().verifyAndSync(context, app.id, app.packageName)
+                                                    HomeRepository().checkIn(app.id)
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth().testTag("detail_checkin_button"),
+                                        height = 54.dp, container = ctaBg, content = ctaFg,
+                                        enabled = !busy && !enr.checkedToday
+                                    )
+                                    Text(
+                                        if (installedLocally) "App installed ✓ · Streak ${enr.streak} days."
+                                        else "Install ${app.title} from Play Store to verify today's check-in.",
+                                        color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                enr != null && enr.status == "dropped" -> {
+                                    when (d.myRejoin) {
+                                        "pending" -> {
+                                            PillButton("Request sent", {}, Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg, enabled = false)
+                                            Text("Waiting for the developer to approve.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                        }
+                                        "denied" -> Text("The developer declined your request to rejoin.", color = c.muted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                        else -> {
+                                            PillButton(
+                                                "Request to rejoin",
+                                                { act("Request sent to the developer.") { AppsRepository().requestRejoin(app.id) } },
+                                                Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg, enabled = !busy
+                                            )
+                                            Text("You left this test, so the developer has to approve your return.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                        }
                                     }
                                 }
-                            }
-                            enr != null -> Text("Your status for this app: ${enr.status}", color = c.muted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                            else -> {
-                                PillButton(
-                                    if (app.spotsLeft > 0) "Start testing" else "No spots left",
-                                    { act("Joined! Now join the group and opt in on Play Store.") { AppsRepository().joinApp(app.id) } },
-                                    Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg,
-                                    enabled = !busy && app.spotsLeft > 0 && app.status != "completed" && app.status != "paused"
-                                )
-                                Text("Free. You'll check in once a day to keep your streak.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                enr != null -> Text("Your status for this app: ${enr.status}", color = c.muted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                else -> {
+                                    PillButton(
+                                        if (app.spotsLeft > 0) "Start 14-day test" else "No spots left",
+                                        {
+                                            if (myPlayEmail.isNullOrBlank()) {
+                                                playEmailPromptOpen = true
+                                            } else {
+                                                act("Joined! Your 14-day session starts today.") { AppsRepository().joinApp(app.id) }
+                                            }
+                                        },
+                                        Modifier.fillMaxWidth().testTag("start_testing_button"), 54.dp, ctaBg, ctaFg,
+                                        enabled = !busy && app.spotsLeft > 0 && app.status != "completed" && app.status != "paused"
+                                    )
+                                    Text("Free. Starts your Day 1 of ${app.requiredDays} session right away.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                }
                             }
                         }
                     }
@@ -359,5 +732,238 @@ fun AppDetailScreen(
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
+    }
+}
+
+@Composable
+private fun ReadinessPill(label: String, ok: Boolean, modifier: Modifier = Modifier) {
+    val c = Atc.colors
+    val bg = if (ok) Lime.copy(alpha = 0.22f) else c.surfaceAlt
+    val fg = if (ok) (if (c.isDark) Lime else Color(0xFF1B5E20)) else c.muted
+    Box(
+        modifier
+            .clip(CircleShape)
+            .background(bg)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = fg, fontWeight = FontWeight.Bold, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun EditAppDialog(
+    app: AppInfoDto,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (Map<String, String?>) -> Unit
+) {
+    val c = Atc.colors
+    var title by remember { mutableStateOf(app.title) }
+    var category by remember { mutableStateOf(app.category) }
+    var optInUrl by remember { mutableStateOf(app.playStoreUrl) }
+    var groupUrl by remember { mutableStateOf(app.googleGroupUrl) }
+    var description by remember { mutableStateOf(app.description.orEmpty()) }
+    var testersNeeded by remember { mutableIntStateOf(app.testersNeeded) }
+
+    val optOk = optInUrl.trim().startsWith("https://play.google.com/")
+    val grpOk = groupUrl.trim().startsWith("https://groups.google.com/")
+    val valid = title.isNotBlank() && optOk && grpOk && testersNeeded >= app.joinedCount
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit app details") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                AtcTextField("App name", title, { title = it }, "App name")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Category", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(EDIT_CATEGORIES) { cat ->
+                            AtcChip(cat.replaceFirstChar { it.uppercase() }, category == cat) { category = cat }
+                        }
+                    }
+                }
+                AtcTextField(
+                    "Play Store opt-in link", optInUrl, { optInUrl = it }, "https://play.google.com/apps/testing/...",
+                    helper = if (!optOk) "Must start with https://play.google.com/" else null,
+                    error = !optOk,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
+                )
+                AtcTextField(
+                    "Google Group link", groupUrl, { groupUrl = it }, "https://groups.google.com/g/...",
+                    helper = if (!grpOk) "Must start with https://groups.google.com/" else null,
+                    error = !grpOk,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Tester target (joined: ${app.joinedCount})", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(12, 15, 20).forEach { n ->
+                            val enabledOption = n >= app.joinedCount
+                            val sel = testersNeeded == n
+                            PillButton(
+                                "$n", { testersNeeded = n }, Modifier.weight(1f), 48.dp,
+                                container = if (sel) c.accent else c.surface,
+                                content = if (sel) c.onAccent else c.ink,
+                                outlined = !sel, enabled = enabledOption
+                            )
+                        }
+                    }
+                }
+                AtcTextField(
+                    "Testing notes", description, { description = it }, "What should testers look at?",
+                    singleLine = false, minLines = 2
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = valid && !busy,
+                onClick = {
+                    onSave(
+                        mapOf(
+                            "name" to title.trim(),
+                            "category" to category,
+                            "opt_in_url" to optInUrl.trim(),
+                            "group_url" to groupUrl.trim(),
+                            "description" to description.trim(),
+                            "testers_needed" to testersNeeded.toString()
+                        )
+                    )
+                }
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun DetailActionButton(
+    label: String,
+    leadingIcon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailingIcon: ImageVector? = null,
+    enabled: Boolean = true,
+    isDanger: Boolean = false
+) {
+    val c = Atc.colors
+    val bg = when {
+        !enabled -> c.track
+        isDanger -> c.danger.copy(alpha = 0.08f)
+        else -> c.surfaceAlt
+    }
+    val border = when {
+        !enabled -> c.line
+        isDanger -> c.danger.copy(alpha = 0.25f)
+        else -> c.line
+    }
+    val fg = when {
+        !enabled -> c.muted
+        isDanger -> c.danger
+        else -> c.ink
+    }
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        AtcIcon(leadingIcon, fg, 18.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = label,
+            color = fg,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (trailingIcon != null) {
+            Spacer(Modifier.width(6.dp))
+            AtcIcon(trailingIcon, fg.copy(alpha = 0.72f), 15.dp)
+        }
+    }
+}
+
+@Composable
+private fun TestingStepRow(
+    stepNumber: Int,
+    title: String,
+    description: String,
+    isLast: Boolean,
+    action: (@Composable () -> Unit)? = null
+) {
+    val c = Atc.colors
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.width(32.dp).fillMaxHeight()
+        ) {
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(c.accent),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "$stepNumber",
+                    color = c.onAccent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+            }
+            if (!isLast) {
+                Box(
+                    Modifier
+                        .width(2.dp)
+                        .weight(1f)
+                        .padding(vertical = 4.dp)
+                        .clip(CircleShape)
+                        .background(c.line)
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(bottom = if (isLast) 0.dp else 20.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "STEP $stepNumber",
+                color = c.muted,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                letterSpacing = 0.8.sp
+            )
+            Text(
+                text = title,
+                color = c.ink,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
+            )
+            Text(
+                text = description,
+                color = c.muted,
+                fontSize = 13.sp,
+                lineHeight = 19.sp
+            )
+            if (action != null) {
+                Spacer(Modifier.height(6.dp))
+                action()
+            }
+        }
     }
 }
