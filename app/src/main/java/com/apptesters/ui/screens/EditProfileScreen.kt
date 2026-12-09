@@ -5,12 +5,14 @@ import android.util.Patterns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -24,6 +26,7 @@ import com.apptesters.domain.userMessage
 import com.apptesters.ui.components.*
 import com.apptesters.ui.theme.Atc
 import com.apptesters.ui.theme.Bricolage
+import com.apptesters.ui.theme.Lime
 import kotlinx.coroutines.launch
 
 private val USERNAME_REGEX = Regex("^[a-z0-9._]{3,20}$")
@@ -92,12 +95,19 @@ fun EditProfileScreen(
                 .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            if (firstRun) {
+                Box(
+                    Modifier.clip(CircleShape).background(Lime).padding(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Text("Step 1 of 2 · Your profile", color = c.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
             Text(
                 if (firstRun) "Set up your profile" else "Edit profile", color = c.ink,
                 fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp,
                 modifier = Modifier.padding(start = if (firstRun) 0.dp else 4.dp)
             )
-            if (firstRun) Text("Choose a username and confirm your Play Store Gmail so developers can add you to test groups.", color = c.muted, fontSize = 14.sp)
+            if (firstRun) Text("Choose a username and confirm your Play Store Gmail. Next, you'll join the shared Community Google Group.", color = c.muted, fontSize = 14.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 InitialsCircle(displayName.ifBlank { "?" }, 80.dp)
             }

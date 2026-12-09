@@ -1,10 +1,13 @@
 package com.apptesters.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -13,19 +16,23 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apptesters.data.repository.AppsRepository
 import com.apptesters.data.repository.HomeRepository
+import com.apptesters.domain.AppInstallVerifier
 import com.apptesters.domain.userMessage
 import com.apptesters.ui.components.*
 import com.apptesters.ui.theme.Atc
 import com.apptesters.ui.theme.Bricolage
+import com.apptesters.ui.theme.Lime
 import kotlinx.coroutines.launch
 
 private val PACKAGE_REGEX = Regex("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$")
@@ -37,14 +44,18 @@ fun AddAppScreen(
     onNavigateToDiscover: () -> Unit = {}
 ) {
     val c = Atc.colors
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val groupConfig by rememberCommunityGroupConfig()
     var checkingEligibility by remember { mutableStateOf(true) }
     var canListApp by remember { mutableStateOf(true) }
 
     var title by remember { mutableStateOf("") }
     var packageName by remember { mutableStateOf("") }
     var optInUrl by remember { mutableStateOf("") }
-    var groupUrl by remember { mutableStateOf("") }
+    var useCommunityGroup by remember { mutableStateOf(true) }
+    var customGroupUrl by remember { mutableStateOf("") }
+    var copiedCommunityEmail by remember { mutableStateOf(false) }
     var description by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("tools") }
     var testersNeeded by remember { mutableIntStateOf(12) }
@@ -62,10 +73,10 @@ fun AddAppScreen(
 
     val pkg = packageName.trim()
     val optIn = optInUrl.trim()
-    val group = groupUrl.trim()
+    val group = if (useCommunityGroup) groupConfig.groupUrl.trim() else customGroupUrl.trim()
     val pkgOk = pkg.isEmpty() || PACKAGE_REGEX.matches(pkg)
     val optOk = optIn.isEmpty() || optIn.startsWith("https://play.google.com/")
-    val groupOk = group.isEmpty() || group.startsWith("https://groups.google.com/")
+    val groupOk = if (useCommunityGroup) true else (group.isEmpty() || group.startsWith("https://groups.google.com/"))
     val missing = buildList {
         if (title.isBlank()) add("App name")
         if (pkg.isEmpty() || !pkgOk) add("valid package name")
@@ -154,12 +165,86 @@ fun AddAppScreen(
                     error = !optOk,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
                 )
-                AtcTextField(
-                    "Google Group link", groupUrl, { groupUrl = it }, "https://groups.google.com/g/…",
-                    helper = if (!groupOk) "Must start with https://groups.google.com/" else "Testers join this group so Google lets them install your app.",
-                    error = !groupOk,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
-                )
+
+                // Google Group 2-option selector: Community Group vs Developer's Custom Group
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Google Group for testers", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        GroupChoiceCard(
+                            title = "Community Group",
+                            subtitle = "Shared · Recommended",
+                            selected = useCommunityGroup,
+                            modifier = Modifier.weight(1f).testTag("group_option_community"),
+                            onClick = { useCommunityGroup = true }
+                        )
+                        GroupChoiceCard(
+                            title = "Custom Group",
+                            subtitle = "Your own link",
+                            selected = !useCommunityGroup,
+                            modifier = Modifier.weight(1f).testTag("group_option_custom"),
+                            onClick = { useCommunityGroup = false }
+                        )
+                    }
+
+                    if (useCommunityGroup) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(c.surface)
+                                .border(1.5.dp, Lime, RoundedCornerShape(18.dp))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                "Testers already join this common group during onboarding. Add this group email in Play Console → Closed testing → Testers → Google Groups:",
+                                color = c.muted,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp
+                            )
+                            Text(
+                                groupConfig.groupEmail,
+                                color = c.ink,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PillButton(
+                                    text = if (copiedCommunityEmail) "Email copied ✓" else "Copy email",
+                                    height = 42.dp,
+                                    container = Lime,
+                                    content = c.onAccent,
+                                    modifier = Modifier.weight(1f).testTag("add_app_copy_community_email"),
+                                    onClick = {
+                                        copyTextToClipboard(context, "Community Google Group Email", groupConfig.groupEmail)
+                                        copiedCommunityEmail = true
+                                    }
+                                )
+                                PillButton(
+                                    text = "Open group",
+                                    height = 42.dp,
+                                    outlined = true,
+                                    content = c.ink,
+                                    modifier = Modifier.weight(1f).testTag("add_app_open_community_group"),
+                                    onClick = { AppInstallVerifier.openExternalUrl(context, groupConfig.groupUrl) }
+                                )
+                            }
+                        }
+                    } else {
+                        AtcTextField(
+                            "Custom Google Group link",
+                            customGroupUrl,
+                            { customGroupUrl = it },
+                            "https://groups.google.com/g/…",
+                            helper = if (!groupOk) "Must start with https://groups.google.com/" else "Testers will join your custom Google Group before installing.",
+                            error = !groupOk,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
+                        )
+                    }
+                }
+
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Testers needed", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -199,8 +284,14 @@ fun AddAppScreen(
                         scope.launch {
                             loading = true; error = null
                             val r = AppsRepository().createApp(
-                                title = title.trim(), packageName = pkg, playStoreUrl = optIn, googleGroupUrl = group,
-                                category = category, description = description.trim().ifEmpty { null }, testersNeeded = testersNeeded
+                                title = title.trim(),
+                                packageName = pkg,
+                                playStoreUrl = optIn,
+                                googleGroupUrl = group,
+                                category = category,
+                                description = description.trim().ifEmpty { null },
+                                testersNeeded = testersNeeded,
+                                usesCommunityGroup = useCommunityGroup
                             )
                             loading = false
                             if (r.isSuccess) onAppCreated() else error = r.exceptionOrNull()?.userMessage() ?: "Failed to create app."
@@ -213,5 +304,54 @@ fun AddAppScreen(
                 Text("Keep testing other apps daily so yours stays boosted at the top.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
         }
+    }
+}
+
+@Composable
+internal fun GroupChoiceCard(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val c = Atc.colors
+    Column(
+        modifier
+            .heightIn(min = 66.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) Lime.copy(alpha = 0.2f) else c.surface)
+            .border(if (selected) 2.dp else 1.5.dp, if (selected) Lime else c.line, RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) Lime else c.track)
+                    .border(1.5.dp, if (selected) c.onAccent else c.line, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) AtcIcon(AtcIcons.Check, c.onAccent, 10.dp)
+            }
+            Text(
+                title,
+                color = c.ink,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            subtitle,
+            color = c.muted,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

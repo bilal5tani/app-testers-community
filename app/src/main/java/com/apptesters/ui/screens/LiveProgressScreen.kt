@@ -248,10 +248,15 @@ fun LiveProgressScreen(
                             }
 
                             // Stats
-                            val installedTotal = d.testers.count { t ->
-                                val ts = statusMap[t.testerId]
-                                ts?.installState == "Installed" || t.installState == "Installed" || t.installedVerified
-                            }.coerceAtLeast(d.installedCount ?: 0)
+                            fun resolveInstalled(t: ProgressTesterDto): Boolean {
+                                val state = statusMap[t.testerId]?.installState ?: t.installState
+                                return when (state) {
+                                    "Installed" -> true
+                                    "Not Installed" -> false
+                                    else -> t.installedVerified
+                                }
+                            }
+                            val installedTotal = d.testers.count { resolveInstalled(it) }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 listOf(
                                     "${d.checkedInToday}" to "Checked today",
@@ -324,10 +329,7 @@ fun LiveProgressScreen(
                             }
 
                             // Testers
-                            fun isTesterInstalled(t: ProgressTesterDto): Boolean {
-                                val ts = statusMap[t.testerId]
-                                return ts?.installState == "Installed" || t.installState == "Installed" || t.installedVerified
-                            }
+                            fun isTesterInstalled(t: ProgressTesterDto): Boolean = resolveInstalled(t)
 
                             val visibleTesters = remember(d.testers, filter, statusMap) {
                                 when (filter) {
@@ -360,12 +362,15 @@ fun LiveProgressScreen(
                                     visibleTesters.forEachIndexed { i, t ->
                                         if (i > 0) HorizontalDivider(color = c.divider)
                                         val ts = statusMap[t.testerId]
+                                        val effectiveState = ts?.installState ?: t.installState
                                         val verifiedInstalled = isTesterInstalled(t)
+                                        val wasPreviouslyInstalled = !verifiedInstalled && (t.installedAt != null || t.daysDone > 0)
                                         val versionName = ts?.installedVersionName ?: t.installedVersionName
                                         val installLabel = when {
                                             verifiedInstalled && !versionName.isNullOrBlank() -> "Installed · v$versionName ✓"
                                             verifiedInstalled -> "Installed ✓"
-                                            ts?.installState == "Not Installed" || t.installState == "Not Installed" -> "Not Installed"
+                                            wasPreviouslyInstalled && effectiveState == "Not Installed" -> "Uninstalled"
+                                            effectiveState == "Not Installed" -> "Not Installed"
                                             else -> "Pending install"
                                         }
                                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -407,11 +412,13 @@ fun LiveProgressScreen(
                                                     Text(
                                                         when {
                                                             t.status != "joined" -> t.status.replaceFirstChar { it.uppercase() }
+                                                            wasPreviouslyInstalled && effectiveState == "Not Installed" -> "Uninstalled app · needs reinstall to continue"
                                                             t.checkedInToday -> "Checked in today · ${t.streak} day streak"
                                                             !verifiedInstalled -> "Joined, waiting for Play Store install"
                                                             else -> "Missed today · streak at risk"
                                                         },
-                                                        color = c.muted, fontSize = 13.sp
+                                                        color = if (wasPreviouslyInstalled && effectiveState == "Not Installed" && t.status == "joined") c.danger else c.muted,
+                                                        fontSize = 13.sp
                                                     )
                                                 }
                                                 if (t.status == "joined" && !t.checkedInToday) {

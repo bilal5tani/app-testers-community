@@ -1,9 +1,11 @@
 package com.apptesters.data.repository
 
+import com.apptesters.data.AppConfig
 import com.apptesters.data.SupabaseClientProvider
 import com.apptesters.data.dto.AppDetailResponseDto
 import com.apptesters.data.dto.AppProgressResponseDto
 import com.apptesters.data.dto.CheckInResultDto
+import com.apptesters.data.dto.CommunityGroupConfigDto
 import com.apptesters.data.dto.DiscoverAppDto
 import com.apptesters.data.dto.HomeResponseDto
 import com.apptesters.data.dto.LeaderboardResponseDto
@@ -94,19 +96,41 @@ class AppsRepository {
         iconUrl: String? = null,
         category: String = "other",
         description: String? = null,
-        testersNeeded: Int = 12
+        testersNeeded: Int = 12,
+        usesCommunityGroup: Boolean = false
     ): Result<Unit> = runCatching {
         guarded {
-            postgrest.rpc("rpc_create_app", buildJsonObject {
-                put("p_name", title)
-                put("p_package_name", packageName)
-                put("p_category", category)
-                put("p_description", description)
-                put("p_icon_url", iconUrl)
-                put("p_opt_in_url", playStoreUrl)
-                put("p_group_url", googleGroupUrl)
-                put("p_testers_needed", testersNeeded)
-            })
+            try {
+                postgrest.rpc("rpc_create_app", buildJsonObject {
+                    put("p_name", title)
+                    put("p_package_name", packageName)
+                    put("p_category", category)
+                    put("p_description", description)
+                    put("p_icon_url", iconUrl)
+                    put("p_opt_in_url", playStoreUrl)
+                    put("p_group_url", googleGroupUrl)
+                    put("p_testers_needed", testersNeeded)
+                    put("p_uses_community_group", usesCommunityGroup)
+                })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message.orEmpty()
+                if (msg.contains("p_uses_community_group") || msg.contains("Could not find the function")) {
+                    postgrest.rpc("rpc_create_app", buildJsonObject {
+                        put("p_name", title)
+                        put("p_package_name", packageName)
+                        put("p_category", category)
+                        put("p_description", description)
+                        put("p_icon_url", iconUrl)
+                        put("p_opt_in_url", playStoreUrl)
+                        put("p_group_url", googleGroupUrl)
+                        put("p_testers_needed", testersNeeded)
+                    })
+                } else {
+                    throw e
+                }
+            }
             Unit
         }
     }
@@ -300,6 +324,27 @@ class LeaderboardRepository {
                 put("p_filter", filter)
                 put("p_limit", limit)
             }).decodeAs<LeaderboardResponseDto>()
+        }
+    }
+}
+
+class CommunityRepository {
+    fun fallbackConfig(joined: Boolean = false): CommunityGroupConfigDto = CommunityGroupConfigDto(
+        groupName = AppConfig.COMMUNITY_GROUP_NAME,
+        groupUrl = AppConfig.COMMUNITY_GROUP_URL,
+        groupEmail = AppConfig.COMMUNITY_GROUP_EMAIL,
+        joinedCommunityGroup = joined
+    )
+
+    suspend fun getConfig(): Result<CommunityGroupConfigDto> = runCatching {
+        guarded { postgrest.rpc("rpc_get_community_config").decodeAs<CommunityGroupConfigDto>() }
+    }
+
+    suspend fun setGroupJoined(joined: Boolean = true): Result<CommunityGroupConfigDto> = runCatching {
+        guarded {
+            postgrest.rpc("rpc_set_community_group_joined", buildJsonObject {
+                put("p_joined", joined)
+            }).decodeAs<CommunityGroupConfigDto>()
         }
     }
 }

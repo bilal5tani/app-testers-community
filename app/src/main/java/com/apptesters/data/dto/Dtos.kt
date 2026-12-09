@@ -127,6 +127,7 @@ data class AppInfoDto(
     @SerialName("package_name") val packageName: String,
     @SerialName("opt_in_url") val playStoreUrl: String,
     @SerialName("group_url") val googleGroupUrl: String,
+    @SerialName("uses_community_group") val usesCommunityGroup: Boolean = false,
     @SerialName("icon_url") val iconUrl: String? = null,
     val category: String = "other",
     val description: String? = null,
@@ -372,4 +373,13 @@ data class TestBackAppDto(
     @SerialName("owner_id") val ownerId: String,
     @SerialName("owner_name") val ownerName: String,
     @SerialName("owner_avatar") val ownerAvatar: String? = null
+)
+
+// ---------------------------------------------------------------- rpc_get_community_config
+@Serializable
+data class CommunityGroupConfigDto(
+    @SerialName("group_name") val groupName: String,
+    @SerialName("group_url") val groupUrl: String,
+    @SerialName("group_email") val groupEmail: String,
+    @SerialName("joined_community_group") val joinedCommunityGroup: Boolean = false
 )

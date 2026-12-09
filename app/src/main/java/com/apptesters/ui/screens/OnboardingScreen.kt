@@ -33,6 +33,9 @@ import com.apptesters.R
 import com.apptesters.data.AppConfig
 import com.apptesters.data.AuthRepository
 import com.apptesters.data.GoogleSignInResult
+import com.apptesters.domain.AppInstallVerifier
+import com.apptesters.ui.components.AtcIcon
+import com.apptesters.ui.components.AtcIcons
 import com.apptesters.ui.components.PillButton
 import com.apptesters.ui.theme.Bricolage
 import com.apptesters.ui.theme.Lime
@@ -51,13 +54,15 @@ private sealed interface AuthNotice {
 fun OnboardingScreen(onSignedIn: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val groupConfig by rememberCommunityGroupConfig()
     var loading by remember { mutableStateOf(false) }
+    var copiedEmail by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<AuthNotice?>(null) }
 
     Column(
         Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding()
             .verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(28.dp)
+        verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.foundation.Image(painterResource(R.drawable.ic_logo), null, Modifier.size(40.dp))
@@ -80,17 +85,59 @@ fun OnboardingScreen(onSignedIn: () -> Unit = {}) {
 
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             listOf(
-                "Create a profile with your Play account email",
-                "Check in on apps you test, once a day",
-                "Add your app and watch testers arrive"
+                "Create a profile & join the shared Community Google Group",
+                "Check in on apps you test, once a day for 14 days",
+                "Add the shared group email in Play Console & list your app"
             ).forEachIndexed { i, t ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(36.dp).border(1.5.dp, Lime, CircleShape), contentAlignment = Alignment.Center) {
                         Text("${i + 1}", color = Lime, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     }
                     Spacer(Modifier.width(14.dp))
-                    Text(t, color = Paper, fontSize = 16.sp, lineHeight = 21.sp)
+                    Text(t, color = Paper, fontSize = 15.sp, lineHeight = 21.sp)
                 }
+            }
+        }
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF1B1B18))
+                .border(1.dp, Color(0xFF2F2F2A), RoundedCornerShape(20.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AtcIcon(AtcIcons.Group, Lime, 18.dp)
+                Text("Common Community Google Group", color = Paper, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            Text(
+                "Join once to install community apps, and paste ${groupConfig.groupEmail} into your Play Console closed testing group.",
+                color = Color(0xFFB9B6AA),
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton(
+                    text = "Join group",
+                    height = 42.dp,
+                    container = Lime,
+                    content = Ink,
+                    modifier = Modifier.weight(1f).testTag("welcome_join_group_button"),
+                    onClick = { AppInstallVerifier.openExternalUrl(context, groupConfig.groupUrl) }
+                )
+                PillButton(
+                    text = if (copiedEmail) "Copied ✓" else "Copy email",
+                    height = 42.dp,
+                    outlined = true,
+                    content = Paper,
+                    modifier = Modifier.weight(1f).testTag("welcome_copy_group_email_button"),
+                    onClick = {
+                        copyTextToClipboard(context, "Community Google Group Email", groupConfig.groupEmail)
+                        copiedEmail = true
+                    }
+                )
             }
         }
 

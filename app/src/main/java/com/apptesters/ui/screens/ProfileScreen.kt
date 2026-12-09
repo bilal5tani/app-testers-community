@@ -17,12 +17,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apptesters.data.dto.ProfileResponseDto
+import com.apptesters.data.repository.CommunityRepository
+import com.apptesters.data.repository.PreferencesRepository
 import com.apptesters.data.repository.ProfileRepository
+import com.apptesters.domain.AppInstallVerifier
 import com.apptesters.domain.userMessage
 import com.apptesters.ui.components.*
 import com.apptesters.ui.theme.Atc
@@ -39,7 +45,14 @@ fun ProfileScreen(
     onNavigateToLeaderboard: () -> Unit = {}
 ) {
     val c = Atc.colors
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val prefs = remember { PreferencesRepository(context.applicationContext) }
+    val communityRepo = remember { CommunityRepository() }
+    var groupConfig by rememberCommunityGroupConfig()
+    val localGroupJoined by prefs.communityGroupJoinedFlow.collectAsState(initial = false)
+    val isGroupJoined = localGroupJoined || groupConfig.joinedCommunityGroup
+    var copiedGroupEmail by remember { mutableStateOf(false) }
     var data by remember { mutableStateOf<ProfileResponseDto?>(null) }
     var loading by remember { mutableStateOf(true) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -154,6 +167,65 @@ fun ProfileScreen(
                                     }
                                 }
                                 Text("Developers use your Play account email to add you to their test group. It's only shared when you join a test.", color = c.muted, fontSize = 13.sp, lineHeight = 18.sp)
+                            }
+
+                            // Common Community Google Group
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SectionHeader("Community Google Group", if (isGroupJoined) "Joined ✓" else "Action needed")
+                                AtcCard {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text(
+                                            "Join once to install community apps, or copy this email to paste in Play Console → Closed testing → Google Groups:",
+                                            color = c.muted,
+                                            fontSize = 13.sp,
+                                            lineHeight = 18.sp
+                                        )
+                                        Text(
+                                            groupConfig.groupEmail,
+                                            color = c.ink,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            PillButton(
+                                                text = "Open group",
+                                                height = 42.dp,
+                                                container = Lime,
+                                                content = Color(0xFF121212),
+                                                modifier = Modifier.weight(1f).testTag("profile_open_community_group"),
+                                                onClick = { AppInstallVerifier.openExternalUrl(context, groupConfig.groupUrl) }
+                                            )
+                                            PillButton(
+                                                text = if (copiedGroupEmail) "Copied ✓" else "Copy email",
+                                                height = 42.dp,
+                                                outlined = true,
+                                                content = c.ink,
+                                                modifier = Modifier.weight(1f).testTag("profile_copy_community_email"),
+                                                onClick = {
+                                                    copyTextToClipboard(context, "Community Google Group Email", groupConfig.groupEmail)
+                                                    copiedGroupEmail = true
+                                                }
+                                            )
+                                        }
+                                        if (!isGroupJoined) {
+                                            PillButton(
+                                                text = "I've joined this group",
+                                                height = 42.dp,
+                                                outlined = true,
+                                                content = c.ink,
+                                                modifier = Modifier.fillMaxWidth().testTag("profile_mark_group_joined"),
+                                                onClick = {
+                                                    scope.launch {
+                                                        prefs.setCommunityGroupJoined(true)
+                                                        communityRepo.setGroupJoined(true).onSuccess { groupConfig = it }
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
                             }
 
                             // History

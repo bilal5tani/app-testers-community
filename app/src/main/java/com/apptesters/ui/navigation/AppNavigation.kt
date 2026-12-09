@@ -24,6 +24,8 @@ import com.apptesters.data.AuthRepository
 import com.apptesters.data.NetworkMonitor
 import com.apptesters.data.SupabaseClientProvider
 import com.apptesters.data.dto.NotificationDto
+import com.apptesters.data.repository.CommunityRepository
+import com.apptesters.data.repository.PreferencesRepository
 import com.apptesters.data.repository.ProfileRepository
 import com.apptesters.domain.userMessage
 import com.apptesters.push.DeepLink
@@ -33,6 +35,7 @@ import com.apptesters.ui.screens.*
 import com.apptesters.ui.theme.Atc
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 enum class AppDestination(val title: String) {
@@ -74,6 +77,7 @@ fun AppRoot() {
 private sealed interface GateState {
     data object Loading : GateState
     data object NeedsSetup : GateState
+    data object NeedsCommunityGroup : GateState
     data object Ready : GateState
     data class Failed(val message: String) : GateState
 }
@@ -82,15 +86,30 @@ private sealed interface GateState {
 private fun ProfileGate() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val prefs = remember { PreferencesRepository(context.applicationContext) }
     var state by remember { mutableStateOf<GateState>(GateState.Loading) }
     var attempt by remember { mutableIntStateOf(0) }
+
+    suspend fun resolvePostProfileGate(): GateState {
+        val localJoined = prefs.communityGroupJoinedFlow.first()
+        val promptSeen = prefs.communityGroupPromptSeenFlow.first()
+        val remoteJoined = CommunityRepository().getConfig().getOrNull()?.joinedCommunityGroup == true
+        if (remoteJoined && !localJoined) {
+            prefs.setCommunityGroupJoined(true)
+        }
+        return if (localJoined || remoteJoined || promptSeen) {
+            GateState.Ready
+        } else {
+            GateState.NeedsCommunityGroup
+        }
+    }
 
     LaunchedEffect(attempt) {
         state = GateState.Loading
         val result = ProfileRepository().getProfile()
         state = if (result.isSuccess) {
             val username = result.getOrNull()?.profile?.username
-            if (username.isNullOrBlank()) GateState.NeedsSetup else GateState.Ready
+            if (username.isNullOrBlank()) GateState.NeedsSetup else resolvePostProfileGate()
         } else {
             GateState.Failed(result.exceptionOrNull()?.userMessage() ?: "Something went wrong.")
         }
@@ -100,7 +119,14 @@ private fun ProfileGate() {
         GateState.Loading -> CenteredLoader()
         GateState.NeedsSetup -> EditProfileScreen(
             firstRun = true,
-            onSaved = { state = GateState.Ready }
+            onSaved = {
+                scope.launch {
+                    state = resolvePostProfileGate()
+                }
+            }
+        )
+        GateState.NeedsCommunityGroup -> CommunityGroupSetupScreen(
+            onFinished = { state = GateState.Ready }
         )
         GateState.Ready -> MainAppNavigation()
         is GateState.Failed -> Column(

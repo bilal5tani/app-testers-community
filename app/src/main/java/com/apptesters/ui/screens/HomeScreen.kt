@@ -103,15 +103,11 @@ fun HomeScreen(
         ProfileRepository().getProfile().getOrNull()?.let { name = it.profile.displayName }
     }
 
-    // Sync local install status to Supabase `tester_status` whenever data or foreground resume updates
+    // Sync local install & uninstall status to Supabase `tester_status` whenever data or foreground resume updates
     LaunchedEffect(data?.todayCheckins, resumeTick) {
         val list = data?.todayCheckins ?: return@LaunchedEffect
-        val verifier = InstallVerificationManager()
-        list.forEach { ci ->
-            val pkgInfo = verifier.checkLocalInstall(context, ci.packageName)
-            if (pkgInfo.isInstalled && !ci.installedVerified) {
-                verifier.verifyAndSync(context, ci.appId, ci.packageName)
-            }
+        if (InstallVerificationManager().syncAllActiveTests(context, list)) {
+            load(isPull = false)
         }
     }
 

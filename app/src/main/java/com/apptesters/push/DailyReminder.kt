@@ -14,6 +14,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.apptesters.MainActivity
 import com.apptesters.R
+import com.apptesters.domain.InstallVerificationManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Calendar
 
 private const val PREFS_NAME = "atc_local_reminders"
@@ -124,5 +129,17 @@ class DailyReminderReceiver : BroadcastReceiver() {
             .build()
 
         runCatching { NotificationManagerCompat.from(context).notify(REQUEST_CODE_DAILY, notification) }
+
+        val pendingResult = goAsync()
+        val appCtx = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                withTimeoutOrNull(8_000L) {
+                    runCatching { InstallVerificationManager().syncFromHome(appCtx) }
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 }

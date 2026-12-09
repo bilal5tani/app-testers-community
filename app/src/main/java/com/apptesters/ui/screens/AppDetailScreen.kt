@@ -128,11 +128,11 @@ fun AppDetailScreen(
     }
     val installedLocally = installedPkgInfo?.isInstalled == true
 
-    // Auto-sync verified install status to Supabase `tester_status` when enrolled tester returns with app installed
-    LaunchedEffect(current?.app?.id, current?.myEnrollment?.status, installedLocally) {
+    // Auto-sync verified install & uninstall status to Supabase `tester_status` when enrolled tester returns
+    LaunchedEffect(current?.app?.id, current?.myEnrollment?.status, current?.myEnrollment?.installedVerified, installedLocally) {
         val enr = current?.myEnrollment
         val pkg = current?.app?.packageName ?: return@LaunchedEffect
-        if (enr != null && enr.status == "joined" && installedLocally && !enr.installedVerified) {
+        if (enr != null && enr.status == "joined" && installedLocally != enr.installedVerified) {
             InstallVerificationManager().verifyAndSync(context, appId, pkg)
             refresh()
         }
@@ -368,7 +368,7 @@ fun AppDetailScreen(
                 else -> {
                     val app = d.app
                     val enr = d.myEnrollment
-                    val isInstalled = installedLocally || enr?.installedVerified == true
+                    val isInstalled = installedLocally
                     PullToRefreshBox(
                         isRefreshing = isRefreshing,
                         onRefresh = { scope.launch { refresh(isPull = true) } },
@@ -570,15 +570,20 @@ fun AppDetailScreen(
                                     SectionHeader("How testing works", "4 steps")
                                     AtcCard {
                                         Column(Modifier.padding(16.dp)) {
+                                            val isCommonGroup = app.usesCommunityGroup || app.googleGroupUrl.trim() == com.apptesters.data.AppConfig.COMMUNITY_GROUP_URL
                                             TestingStepRow(
                                                 stepNumber = 1,
-                                                title = "Join the Google Group",
-                                                description = "The developer shares a group link. Joining it gives your Google account access to the test.",
+                                                title = if (isCommonGroup) "Join the Community Google Group" else "Join the Google Group",
+                                                description = if (isCommonGroup) {
+                                                    "This app uses the shared Community Google Group. If you joined during onboarding, you already have access."
+                                                } else {
+                                                    "The developer shares a group link. Joining it gives your Google account access to the test."
+                                                },
                                                 isLast = false
                                             ) {
                                                 if (!d.isOwner) {
                                                     DetailActionButton(
-                                                        label = "Open Google Group",
+                                                        label = if (isCommonGroup) "Open Community Group" else "Open Google Group",
                                                         leadingIcon = AtcIcons.Group,
                                                         trailingIcon = AtcIcons.ExternalLink,
                                                         onClick = { open(app.googleGroupUrl) },
@@ -758,15 +763,25 @@ private fun EditAppDialog(
     onSave: (Map<String, String?>) -> Unit
 ) {
     val c = Atc.colors
+    val groupConfig by rememberCommunityGroupConfig()
     var title by remember { mutableStateOf(app.title) }
     var category by remember { mutableStateOf(app.category) }
     var optInUrl by remember { mutableStateOf(app.playStoreUrl) }
-    var groupUrl by remember { mutableStateOf(app.googleGroupUrl) }
+    var useCommunityGroup by remember(app.id, groupConfig.groupUrl) {
+        mutableStateOf(app.usesCommunityGroup || app.googleGroupUrl.trim() == groupConfig.groupUrl.trim())
+    }
+    var customGroupUrl by remember {
+        mutableStateOf(
+            if (app.usesCommunityGroup || app.googleGroupUrl.trim() == com.apptesters.data.AppConfig.COMMUNITY_GROUP_URL) ""
+            else app.googleGroupUrl
+        )
+    }
     var description by remember { mutableStateOf(app.description.orEmpty()) }
     var testersNeeded by remember { mutableIntStateOf(app.testersNeeded) }
 
+    val resolvedGroupUrl = if (useCommunityGroup) groupConfig.groupUrl.trim() else customGroupUrl.trim()
     val optOk = optInUrl.trim().startsWith("https://play.google.com/")
-    val grpOk = groupUrl.trim().startsWith("https://groups.google.com/")
+    val grpOk = if (useCommunityGroup) true else resolvedGroupUrl.startsWith("https://groups.google.com/")
     val valid = title.isNotBlank() && optOk && grpOk && testersNeeded >= app.joinedCount
 
     AlertDialog(
@@ -774,7 +789,7 @@ private fun EditAppDialog(
         title = { Text("Edit app details") },
         text = {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 AtcTextField("App name", title, { title = it }, "App name")
@@ -792,12 +807,39 @@ private fun EditAppDialog(
                     error = !optOk,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
                 )
-                AtcTextField(
-                    "Google Group link", groupUrl, { groupUrl = it }, "https://groups.google.com/g/...",
-                    helper = if (!grpOk) "Must start with https://groups.google.com/" else null,
-                    error = !grpOk,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Google Group", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GroupChoiceCard(
+                            title = "Community",
+                            subtitle = "Shared group",
+                            selected = useCommunityGroup,
+                            modifier = Modifier.weight(1f),
+                            onClick = { useCommunityGroup = true }
+                        )
+                        GroupChoiceCard(
+                            title = "Custom",
+                            subtitle = "Your own link",
+                            selected = !useCommunityGroup,
+                            modifier = Modifier.weight(1f),
+                            onClick = { useCommunityGroup = false }
+                        )
+                    }
+                    if (useCommunityGroup) {
+                        Text(
+                            "Play Console email: ${groupConfig.groupEmail}",
+                            color = c.muted,
+                            fontSize = 12.sp
+                        )
+                    } else {
+                        AtcTextField(
+                            "Google Group link", customGroupUrl, { customGroupUrl = it }, "https://groups.google.com/g/...",
+                            helper = if (!grpOk) "Must start with https://groups.google.com/" else null,
+                            error = !grpOk,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
+                        )
+                    }
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Tester target (joined: ${app.joinedCount})", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -828,7 +870,7 @@ private fun EditAppDialog(
                             "name" to title.trim(),
                             "category" to category,
                             "opt_in_url" to optInUrl.trim(),
-                            "group_url" to groupUrl.trim(),
+                            "group_url" to resolvedGroupUrl,
                             "description" to description.trim(),
                             "testers_needed" to testersNeeded.toString()
                         )
