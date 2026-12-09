@@ -47,6 +47,7 @@ sealed interface SubScreen {
     data object None : SubScreen
     data class AppDetail(val appId: String) : SubScreen
     data class LiveProgress(val appId: String) : SubScreen
+    data object Leaderboard : SubScreen
     data class NotificationDetail(val notification: NotificationDto) : SubScreen
     data class UserProfile(val userId: String, val back: SubScreen) : SubScreen
     data object Settings : SubScreen
@@ -185,6 +186,13 @@ fun MainAppNavigation() {
                     onOpenProfile = { id -> subScreen = SubScreen.UserProfile(id, screen) }
                 )
             }
+            is SubScreen.Leaderboard -> {
+                LeaderboardScreen(
+                    onBack = { subScreen = SubScreen.None },
+                    onOpenProfile = { id -> subScreen = SubScreen.UserProfile(id, SubScreen.Leaderboard) },
+                    onOpenApp = { id -> subScreen = SubScreen.AppDetail(id) }
+                )
+            }
             is SubScreen.NotificationDetail -> {
                 NotificationDetailScreen(
                     notification = screen.notification,
@@ -256,10 +264,12 @@ fun MainAppNavigation() {
                                 onNavigateToAppDetail = { appId -> subScreen = SubScreen.AppDetail(appId) },
                                 onNavigateToLiveProgress = { appId -> subScreen = SubScreen.LiveProgress(appId) },
                                 onNavigateToInbox = { currentDestination = AppDestination.NOTIFICATIONS },
-                                onNavigateToAddApp = { currentDestination = AppDestination.ADD_APP }
+                                onNavigateToAddApp = { currentDestination = AppDestination.ADD_APP },
+                                onNavigateToLeaderboard = { subScreen = SubScreen.Leaderboard }
                             )
                             AppDestination.DISCOVER -> DiscoverScreen(
-                                onNavigateToAppDetail = { appId -> subScreen = SubScreen.AppDetail(appId) }
+                                onNavigateToAppDetail = { appId -> subScreen = SubScreen.AppDetail(appId) },
+                                onNavigateToLeaderboard = { subScreen = SubScreen.Leaderboard }
                             )
                             AppDestination.ADD_APP -> AddAppScreen(
                                 onAppCreated = { currentDestination = AppDestination.HOME },
@@ -274,7 +284,8 @@ fun MainAppNavigation() {
                             AppDestination.PROFILE -> ProfileScreen(
                                 onNavigateToSettings = { subScreen = SubScreen.Settings },
                                 onNavigateToEditProfile = { subScreen = SubScreen.EditProfile },
-                                onNavigateToAppDetail = { appId -> subScreen = SubScreen.AppDetail(appId) }
+                                onNavigateToAppDetail = { appId -> subScreen = SubScreen.AppDetail(appId) },
+                                onNavigateToLeaderboard = { subScreen = SubScreen.Leaderboard }
                             )
                         }
                     }

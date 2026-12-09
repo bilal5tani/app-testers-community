@@ -2,6 +2,7 @@ package com.apptesters.push
 
 import android.content.Context
 import android.util.Log
+import androidx.core.content.edit
 import com.apptesters.data.AuthRepository
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
@@ -33,10 +34,9 @@ object PushRegistrar {
 
     suspend fun syncNewAppsTopic(context: Context, enabled: Boolean) {
         val appCtx = context.applicationContext
-        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_NEW_APPS_TOPIC, enabled)
-            .apply()
+        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_NEW_APPS_TOPIC, enabled)
+        }
         syncTopicState(appCtx, TOPIC_NEW_APPS, enabled)
     }
 

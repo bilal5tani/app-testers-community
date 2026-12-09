@@ -6,6 +6,7 @@ import com.apptesters.data.dto.AppProgressResponseDto
 import com.apptesters.data.dto.CheckInResultDto
 import com.apptesters.data.dto.DiscoverAppDto
 import com.apptesters.data.dto.HomeResponseDto
+import com.apptesters.data.dto.LeaderboardResponseDto
 import com.apptesters.data.dto.NotificationDto
 import com.apptesters.data.dto.NotificationPrefsDto
 import com.apptesters.data.dto.ProfileResponseDto
@@ -288,6 +289,17 @@ class SettingsRepository {
                 put("p_screenshot_path", screenshotPath)
             })
             Unit
+        }
+    }
+}
+
+class LeaderboardRepository {
+    suspend fun getLeaderboard(filter: String = "all", limit: Int = 50): Result<LeaderboardResponseDto> = runCatching {
+        guarded {
+            postgrest.rpc("rpc_get_leaderboard", buildJsonObject {
+                put("p_filter", filter)
+                put("p_limit", limit)
+            }).decodeAs<LeaderboardResponseDto>()
         }
     }
 }

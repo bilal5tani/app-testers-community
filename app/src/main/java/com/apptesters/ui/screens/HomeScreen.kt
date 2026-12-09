@@ -55,6 +55,7 @@ fun HomeScreen(
     onNavigateToLiveProgress: (String) -> Unit = {},
     onNavigateToInbox: () -> Unit = {},
     onNavigateToAddApp: () -> Unit = {},
+    onNavigateToLeaderboard: () -> Unit = {},
 ) {
     val c = Atc.colors
     val context = LocalContext.current
@@ -177,6 +178,12 @@ fun HomeScreen(
                                     fontFamily = Bricolage, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 24.sp
                                 )
                             }
+                            CircleIconButton(
+                                AtcIcons.Trophy,
+                                onNavigateToLeaderboard,
+                                modifier = Modifier.testTag("home_leaderboard_button")
+                            )
+                            Spacer(Modifier.width(8.dp))
                             CircleIconButton(AtcIcons.Bell, onNavigateToInbox, badge = d.unreadNotifications > 0)
                         }
 

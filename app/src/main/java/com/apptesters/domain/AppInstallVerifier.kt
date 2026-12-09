@@ -4,8 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
+import androidx.core.net.toUri
 
 data class InstalledPackageInfo(
     val packageName: String,
@@ -81,7 +81,7 @@ object AppInstallVerifier {
     fun openExternalUrl(context: Context, url: String): Boolean {
         val trimmed = url.trim()
         if (trimmed.isEmpty()) return false
-        val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return false
+        val uri = runCatching { trimmed.toUri() }.getOrNull() ?: return false
         val scheme = uri.scheme?.lowercase().orEmpty()
         if (scheme != "http" && scheme != "https") return false
         return runCatching {

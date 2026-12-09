@@ -35,7 +35,8 @@ import kotlinx.coroutines.launch
 fun ProfileScreen(
     onNavigateToSettings: () -> Unit = {},
     onNavigateToEditProfile: () -> Unit = {},
-    onNavigateToAppDetail: (String) -> Unit = {}
+    onNavigateToAppDetail: (String) -> Unit = {},
+    onNavigateToLeaderboard: () -> Unit = {}
 ) {
     val c = Atc.colors
     val scope = rememberCoroutineScope()
@@ -94,6 +95,26 @@ fun ProfileScreen(
                                 Stat(d.stats.appsTested, "Apps tested", ink, Lime, Modifier.weight(1f))
                                 Stat(d.stats.bestStreak, "Best streak", Lime, ink, Modifier.weight(1f))
                                 Stat(d.stats.testersReceived, "Testers got", c.surface, c.ink, Modifier.weight(1f))
+                            }
+
+                            AtcCard(onClick = onNavigateToLeaderboard) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        Modifier.size(40.dp).clip(CircleShape).background(Lime),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AtcIcon(AtcIcons.Trophy, Color(0xFF121212), 20.dp)
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Community leaderboard", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                        Text("Top testers, XP & reciprocity streaks", color = c.muted, fontSize = 13.sp)
+                                    }
+                                    AtcIcon(AtcIcons.Chevron, c.muted, 20.dp)
+                                }
                             }
 
                             // My apps

@@ -151,6 +151,26 @@ object AtcIcons {
         verticalLineTo(6.5f); close()
         moveTo(9f, 12f); lineTo(11.2f, 14.2f); lineTo(15.5f, 9.8f)
     }
+    val Trophy = strokeIcon("trophy") {
+        moveTo(8f, 4f); horizontalLineTo(16f); verticalLineTo(11f)
+        curveTo(16f, 13.5f, 14.2f, 15.5f, 12f, 15.5f)
+        curveTo(9.8f, 15.5f, 8f, 13.5f, 8f, 11f); close()
+        moveTo(8f, 6f); horizontalLineTo(5f); verticalLineTo(8.5f)
+        curveTo(5f, 10.2f, 6.3f, 11.5f, 8f, 11.5f)
+        moveTo(16f, 6f); horizontalLineTo(19f); verticalLineTo(8.5f)
+        curveTo(19f, 10.2f, 17.7f, 11.5f, 16f, 11.5f)
+        moveTo(12f, 15.5f); verticalLineTo(20f)
+        moveTo(8f, 20f); horizontalLineTo(16f)
+    }
+    val Flame = strokeIcon("flame") {
+        moveTo(12f, 3f)
+        curveTo(15.5f, 6.5f, 18f, 9.5f, 18f, 13.2f)
+        curveTo(18f, 16.8f, 15.3f, 19.8f, 12f, 20f)
+        curveTo(8.7f, 19.8f, 6f, 16.8f, 6f, 13.2f)
+        curveTo(6f, 10.6f, 7.5f, 8.2f, 9.2f, 6.5f)
+        curveTo(9.2f, 8.5f, 10.5f, 9.6f, 11.2f, 9.8f)
+        curveTo(11f, 7.4f, 11.5f, 5f, 12f, 3f); close()
+    }
 }
 
 @Composable
@@ -231,9 +251,9 @@ fun PillButton(
 }
 
 @Composable
-fun CircleIconButton(icon: ImageVector, onClick: () -> Unit, badge: Boolean = false) {
+fun CircleIconButton(icon: ImageVector, onClick: () -> Unit, badge: Boolean = false, modifier: Modifier = Modifier) {
     val c = Atc.colors
-    Box(contentAlignment = Alignment.TopEnd) {
+    Box(modifier, contentAlignment = Alignment.TopEnd) {
         Box(
             Modifier.size(48.dp).clip(CircleShape).background(if (c.isDark) c.surfaceAlt else c.surface)
                 .border(1.5.dp, c.line, CircleShape).clickable { onClick() },

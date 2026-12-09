@@ -20,6 +20,7 @@ object JsonAsStringSerializer : KSerializer<String?> {
         val element = (decoder as? JsonDecoder)?.decodeJsonElement() ?: return decoder.decodeString()
         return if (element is JsonNull) null else element.toString()
     }
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     override fun serialize(encoder: Encoder, value: String?) {
         if (value == null) encoder.encodeNull() else encoder.encodeString(value)
     }
@@ -326,4 +327,49 @@ data class NotificationPrefsDto(
     @SerialName("period_complete") val periodComplete: Boolean = true,
     val weekly: Boolean = false,
     @SerialName("remind_at") val remindAt: String = "20:00:00"
+)
+
+// ---------------------------------------------------------------- rpc_get_leaderboard
+@Serializable
+data class LeaderboardResponseDto(
+    val filter: String = "all",
+    @SerialName("total_testers") val totalTesters: Int = 0,
+    val me: LeaderboardEntryDto? = null,
+    val entries: List<LeaderboardEntryDto> = emptyList(),
+    @SerialName("test_back_recommendations") val testBackRecommendations: List<TestBackAppDto> = emptyList()
+)
+
+@Serializable
+data class LeaderboardEntryDto(
+    @SerialName("user_id") val userId: String,
+    @SerialName("display_name") val displayName: String,
+    val username: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    val rank: Int = 0,
+    val xp: Int = 0,
+    val streak: Int = 0,
+    @SerialName("best_app_streak") val bestAppStreak: Int = 0,
+    val karma: Int = 0,
+    @SerialName("apps_completed") val appsCompleted: Int = 0,
+    @SerialName("active_tests") val activeTests: Int = 0,
+    @SerialName("total_check_ins") val totalCheckIns: Int = 0,
+    @SerialName("test_backs") val testBacks: Int = 0,
+    @SerialName("active_today") val activeToday: Boolean = false,
+    val tier: String = "Starter",
+    @SerialName("is_me") val isMe: Boolean = false,
+    @SerialName("points_to_next_rank") val pointsToNextRank: Int = 0
+)
+
+@Serializable
+data class TestBackAppDto(
+    @SerialName("app_id") val appId: String,
+    @SerialName("app_name") val appName: String,
+    @SerialName("icon_url") val iconUrl: String? = null,
+    val category: String = "other",
+    @SerialName("testers_needed") val testersNeeded: Int = 12,
+    @SerialName("spots_left") val spotsLeft: Int = 0,
+    @SerialName("joined_count") val joinedCount: Int = 0,
+    @SerialName("owner_id") val ownerId: String,
+    @SerialName("owner_name") val ownerName: String,
+    @SerialName("owner_avatar") val ownerAvatar: String? = null
 )

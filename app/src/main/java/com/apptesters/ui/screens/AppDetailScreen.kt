@@ -368,7 +368,6 @@ fun AppDetailScreen(
                 else -> {
                     val app = d.app
                     val enr = d.myEnrollment
-                    val joinedNow = enr != null && enr.status == "joined"
                     val isInstalled = installedLocally || enr?.installedVerified == true
                     PullToRefreshBox(
                         isRefreshing = isRefreshing,
@@ -448,7 +447,7 @@ fun AppDetailScreen(
                                 }
 
                                 // Your testing (joined)
-                                if (joinedNow && enr != null) {
+                                if (enr != null && enr.status == "joined") {
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         SectionHeader("Your testing", "Streak ${enr.streak}d")
                                         AtcCard {
@@ -665,7 +664,7 @@ fun AppDetailScreen(
                             val ctaFg = if (c.isDark) c.onAccent else c.accent
                             when {
                                 d.isOwner -> PillButton("View live progress", { onNavigateToLiveProgress(app.id) }, Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg)
-                                joinedNow && enr != null -> {
+                                enr != null && enr.status == "joined" -> {
                                     PillButton(
                                         text = when {
                                             enr.checkedToday -> "Checked in today ✓"

@@ -3,7 +3,6 @@ package com.apptesters.push
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.os.Build
 
 /** Channel ids must match CHANNEL_FOR_TYPE in the send-push Edge Function. */
 object Notifications {
@@ -14,7 +13,6 @@ object Notifications {
     const val CH_SESSION_ALERTS = "session_alerts"
 
     fun createChannels(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CH_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH)

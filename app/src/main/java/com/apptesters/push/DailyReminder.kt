@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.apptesters.MainActivity
 import com.apptesters.R
 import java.util.Calendar
@@ -34,11 +35,11 @@ object DailyReminderScheduler {
     ) {
         val appCtx = context.applicationContext
         val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val editor = prefs.edit()
-        if (enabled != null) editor.putBoolean(KEY_ENABLED, enabled)
-        if (remindAt != null) editor.putString(KEY_TIME, remindAt)
-        if (pendingCount != null) editor.putInt(KEY_PENDING_COUNT, pendingCount.coerceAtLeast(0))
-        editor.apply()
+        prefs.edit {
+            if (enabled != null) putBoolean(KEY_ENABLED, enabled)
+            if (remindAt != null) putString(KEY_TIME, remindAt)
+            if (pendingCount != null) putInt(KEY_PENDING_COUNT, pendingCount.coerceAtLeast(0))
+        }
 
         val isEnabled = enabled ?: prefs.getBoolean(KEY_ENABLED, true)
         val pending = pendingCount ?: prefs.getInt(KEY_PENDING_COUNT, 0)

@@ -2,6 +2,7 @@ package com.apptesters.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -42,7 +43,10 @@ private const val PAGE = 20
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DiscoverScreen(onNavigateToAppDetail: (String) -> Unit = {}) {
+fun DiscoverScreen(
+    onNavigateToAppDetail: (String) -> Unit = {},
+    onNavigateToLeaderboard: () -> Unit = {}
+) {
     val c = Atc.colors
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -124,17 +128,40 @@ fun DiscoverScreen(onNavigateToAppDetail: (String) -> Unit = {}) {
                         "Discover", color = c.ink, fontFamily = Bricolage,
                         fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, lineHeight = 34.sp
                     )
-                    Row(
-                        Modifier
-                            .clip(CircleShape)
-                            .background(Lime)
-                            .border(1.5.dp, Color(0xFF121212), CircleShape)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF121212)))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Live slots", color = Color(0xFF121212), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(CircleShape)
+                                .clickable { onNavigateToLeaderboard() }
+                                .testTag("discover_leaderboard_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(c.surface)
+                                    .border(1.5.dp, c.line, CircleShape)
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                AtcIcon(AtcIcons.Trophy, c.ink, 14.dp)
+                                Text("Ranks", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                        Row(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(Lime)
+                                .border(1.5.dp, Color(0xFF121212), CircleShape)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF121212)))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Live slots", color = Color(0xFF121212), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
                     }
                 }
                 SearchField(query, { query = it }, "Search apps or developers")
