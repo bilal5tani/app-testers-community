@@ -26,6 +26,52 @@ jobs:
           base64 -d debug.keystore.base64 > debug.keystore
         fi
 
+    - name: Restore google-services.json
+      env:
+        GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+      run: |
+        if [ ! -f app/google-services.json ]; then
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          elif [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > app/google-services.json
+          else
+            echo "::warning::app/google-services.json not found in repo and GOOGLE_SERVICES_JSON secret is not set. Using CI-only placeholder for compile verification."
+            cat <<'EOF' > app/google-services.json
+        {
+          "project_info": {
+            "project_number": "000000000000",
+            "project_id": "ci-placeholder",
+            "storage_bucket": "ci-placeholder.appspot.com"
+          },
+          "client": [
+            {
+              "client_info": {
+                "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+                "android_client_info": {
+                  "package_name": "com.apptesters"
+                }
+              },
+              "oauth_client": [],
+              "api_key": [
+                {
+                  "current_key": "placeholder-api-key"
+                }
+              ],
+              "services": {
+                "appinvite_service": {
+                  "other_platform_oauth_client": []
+                }
+              }
+            }
+          ],
+          "configuration_version": "1"
+        }
+        EOF
+          fi
+        fi
+
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
