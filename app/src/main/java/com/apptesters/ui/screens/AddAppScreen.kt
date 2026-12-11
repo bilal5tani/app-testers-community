@@ -89,10 +89,18 @@ fun AddAppScreen(
         Modifier.fillMaxSize().background(c.bg).imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            "Add your app", color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp,
-            modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp)
-        )
+        Column(
+            Modifier.fillMaxWidth().widthIn(max = 640.dp).statusBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                "Add your app", color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 32.sp
+            )
+            Text(
+                "Set up your 14-day Play Console closed test", color = c.muted, fontSize = 13.sp
+            )
+        }
 
         if (checkingEligibility) {
             LoadingBox(Modifier.weight(1f))
@@ -126,8 +134,8 @@ fun AddAppScreen(
                         onClick = onNavigateToDiscover,
                         modifier = Modifier.fillMaxWidth().testTag("unlock_discover_button"),
                         height = 52.dp,
-                        container = c.heroAccent,
-                        content = if (c.isDark) c.onAccent else c.ink,
+                        container = if (c.isDark) c.heroInk else c.accent,
+                        content = if (c.isDark) c.accent else c.onAccent,
                         trailingIcon = AtcIcons.Arrow
                     )
                 }
@@ -136,141 +144,154 @@ fun AddAppScreen(
             Column(
                 Modifier.weight(1f).fillMaxWidth().widthIn(max = 640.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text(
-                    "Share your closed-testing app so other developers can join. Testers check in daily and you watch install status and the 14-day count live.",
-                    color = c.muted, fontSize = 14.sp, lineHeight = 20.sp
-                )
-                AtcTextField(
-                    "App name", title, { title = it }, "e.g. Dastarkhwan",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next)
-                )
-                AtcTextField(
-                    "Package name", packageName, { packageName = it }, "com.yourname.app",
-                    helper = if (!pkgOk) "Use lowercase letters, digits and dots, like com.example.app" else null,
-                    error = !pkgOk,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Category", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(CATEGORY_OPTIONS) { opt -> AtcChip(opt.replaceFirstChar { it.uppercase() }, category == opt) { category = opt } }
+                // Step 1: App identity
+                AtcCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        AddAppStepHeader(step = 1, title = "App details", subtitle = "Name, package ID, and category")
+                        AtcTextField(
+                            "App name", title, { title = it }, "e.g. Dastarkhwan",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next)
+                        )
+                        AtcTextField(
+                            "Package name", packageName, { packageName = it }, "com.yourname.app",
+                            helper = if (!pkgOk) "Use lowercase letters, digits and dots, like com.example.app" else null,
+                            error = !pkgOk,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Category", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(CATEGORY_OPTIONS) { opt -> AtcChip(opt.replaceFirstChar { it.uppercase() }, category == opt) { category = opt } }
+                            }
+                        }
                     }
                 }
-                AtcTextField(
-                    "Play Store opt-in link", optInUrl, { optInUrl = it }, "https://play.google.com/apps/testing/…",
-                    helper = if (!optOk) "Must start with https://play.google.com/" else "From Play Console > Testing > Closed testing",
-                    error = !optOk,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
-                )
 
-                // Google Group 2-option selector: Community Group vs Developer's Custom Group
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Google Group for testers", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GroupChoiceCard(
-                            title = "Community Group",
-                            subtitle = "Shared · Recommended",
-                            selected = useCommunityGroup,
-                            modifier = Modifier.weight(1f).testTag("group_option_community"),
-                            onClick = { useCommunityGroup = true }
+                // Step 2: Tester access
+                AtcCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        AddAppStepHeader(step = 2, title = "Play Console access", subtitle = "Opt-in URL and tester Google Group")
+                        AtcTextField(
+                            "Play Store opt-in link", optInUrl, { optInUrl = it }, "https://play.google.com/apps/testing/…",
+                            helper = if (!optOk) "Must start with https://play.google.com/" else "From Play Console > Closed testing > Testers",
+                            error = !optOk,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
                         )
-                        GroupChoiceCard(
-                            title = "Custom Group",
-                            subtitle = "Your own link",
-                            selected = !useCommunityGroup,
-                            modifier = Modifier.weight(1f).testTag("group_option_custom"),
-                            onClick = { useCommunityGroup = false }
-                        )
-                    }
 
-                    if (useCommunityGroup) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(c.surface)
-                                .border(1.5.dp, Lime, RoundedCornerShape(18.dp))
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                "Testers already join this common group during onboarding. Add this group email in Play Console → Closed testing → Testers → Google Groups:",
-                                color = c.muted,
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp
-                            )
-                            Text(
-                                groupConfig.groupEmail,
-                                color = c.ink,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PillButton(
-                                    text = if (copiedCommunityEmail) "Email copied ✓" else "Copy email",
-                                    height = 42.dp,
-                                    container = Lime,
-                                    content = c.onAccent,
-                                    modifier = Modifier.weight(1f).testTag("add_app_copy_community_email"),
-                                    onClick = {
-                                        copyTextToClipboard(context, "Community Google Group Email", groupConfig.groupEmail)
-                                        copiedCommunityEmail = true
-                                    }
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Google Group for testers", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                GroupChoiceCard(
+                                    title = "Community Group",
+                                    subtitle = "Shared · Recommended",
+                                    selected = useCommunityGroup,
+                                    modifier = Modifier.weight(1f).testTag("group_option_community"),
+                                    onClick = { useCommunityGroup = true }
                                 )
-                                PillButton(
-                                    text = "Open group",
-                                    height = 42.dp,
-                                    outlined = true,
-                                    content = c.ink,
-                                    modifier = Modifier.weight(1f).testTag("add_app_open_community_group"),
-                                    onClick = { AppInstallVerifier.openExternalUrl(context, groupConfig.groupUrl) }
+                                GroupChoiceCard(
+                                    title = "Custom Group",
+                                    subtitle = "Your own link",
+                                    selected = !useCommunityGroup,
+                                    modifier = Modifier.weight(1f).testTag("group_option_custom"),
+                                    onClick = { useCommunityGroup = false }
+                                )
+                            }
+
+                            if (useCommunityGroup) {
+                                Column(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(c.bg)
+                                        .border(1.5.dp, Lime, RoundedCornerShape(16.dp))
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        "Add this group email in Play Console → Closed testing → Testers → Google Groups:",
+                                        color = c.muted,
+                                        fontSize = 12.sp,
+                                        lineHeight = 17.sp
+                                    )
+                                    Text(
+                                        groupConfig.groupEmail,
+                                        color = c.ink,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        PillButton(
+                                            text = if (copiedCommunityEmail) "Email copied ✓" else "Copy email",
+                                            height = 44.dp,
+                                            container = Lime,
+                                            content = c.onAccent,
+                                            modifier = Modifier.weight(1f).testTag("add_app_copy_community_email"),
+                                            onClick = {
+                                                copyTextToClipboard(context, "Community Google Group Email", groupConfig.groupEmail)
+                                                copiedCommunityEmail = true
+                                            }
+                                        )
+                                        PillButton(
+                                            text = "Open group",
+                                            height = 44.dp,
+                                            outlined = true,
+                                            content = c.ink,
+                                            modifier = Modifier.weight(1f).testTag("add_app_open_community_group"),
+                                            onClick = { AppInstallVerifier.openExternalUrl(context, groupConfig.groupUrl) }
+                                        )
+                                    }
+                                }
+                            } else {
+                                AtcTextField(
+                                    "Custom Google Group link",
+                                    customGroupUrl,
+                                    { customGroupUrl = it },
+                                    "https://groups.google.com/g/…",
+                                    helper = if (!groupOk) "Must start with https://groups.google.com/" else "Testers will join your custom Google Group before installing.",
+                                    error = !groupOk,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
                                 )
                             }
                         }
-                    } else {
-                        AtcTextField(
-                            "Custom Google Group link",
-                            customGroupUrl,
-                            { customGroupUrl = it },
-                            "https://groups.google.com/g/…",
-                            helper = if (!groupOk) "Must start with https://groups.google.com/" else "Testers will join your custom Google Group before installing.",
-                            error = !groupOk,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next)
-                        )
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Testers needed", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(12, 15, 20).forEach { n ->
-                            val sel = testersNeeded == n
-                            PillButton(
-                                "$n testers", { testersNeeded = n }, Modifier.weight(1f), 48.dp,
-                                container = if (sel) c.accent else c.surface, content = if (sel) c.onAccent else c.ink,
-                                outlined = !sel
-                            )
+                // Step 3: Targets & Notes
+                AtcCard {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        AddAppStepHeader(step = 3, title = "Testing target & notes", subtitle = "Google requires 12+ testers for 14 days")
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Testers needed", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(12, 15, 20).forEach { n ->
+                                    val sel = testersNeeded == n
+                                    PillButton(
+                                        "$n testers", { testersNeeded = n }, Modifier.weight(1f), 48.dp,
+                                        container = if (sel) c.accent else c.bg, content = if (sel) c.onAccent else c.ink,
+                                        outlined = !sel
+                                    )
+                                }
+                            }
                         }
+                        AtcTextField(
+                            "What should testers look at?", description, { description = it },
+                            "Short note on what to try and what feedback you want", singleLine = false, minLines = 3,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done)
+                        )
                     }
-                    Text("Google asks for at least 12 testers opted in for 14 days in a row.", color = c.muted, fontSize = 13.sp)
                 }
-                AtcTextField(
-                    "What should testers look at?", description, { description = it },
-                    "Short note on what to try and what feedback you want", singleLine = false, minLines = 3,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done)
-                )
                 error?.let { Text(it, color = c.danger, fontSize = 14.sp) }
             }
 
             Column(
-                Modifier.fillMaxWidth().widthIn(max = 640.dp).background(c.bg).navigationBarsPadding()
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                Modifier.fillMaxWidth().widthIn(max = 640.dp).background(c.bg)
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (missing.isNotEmpty() && !loading) {
                     Text(
@@ -297,12 +318,28 @@ fun AddAppScreen(
                             if (r.isSuccess) onAppCreated() else error = r.exceptionOrNull()?.userMessage() ?: "Failed to create app."
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("submit_add_app_button"), height = 54.dp,
+                    modifier = Modifier.fillMaxWidth().testTag("submit_add_app_button"), height = 52.dp,
                     container = if (c.isDark) c.accent else c.ink, content = if (c.isDark) c.onAccent else c.accent,
                     enabled = canSubmit
                 )
-                Text("Keep testing other apps daily so yours stays boosted at the top.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
+        }
+    }
+}
+
+@Composable
+private fun AddAppStepHeader(step: Int, title: String, subtitle: String) {
+    val c = Atc.colors
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(
+            Modifier.size(28.dp).clip(CircleShape).background(Lime),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("$step", color = c.onAccent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+        }
+        Column {
+            Text(title, color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text(subtitle, color = c.muted, fontSize = 12.sp)
         }
     }
 }

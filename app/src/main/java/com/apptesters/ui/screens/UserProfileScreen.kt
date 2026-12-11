@@ -47,14 +47,14 @@ fun UserProfileScreen(
     }
     LaunchedEffect(userId) { load() }
 
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    Column(Modifier.fillMaxSize().background(c.bg).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         AtcTopBar(onBack = onBack, title = "Tester profile")
         val d = data
         when {
             loading -> LoadingBox(Modifier.weight(1f))
             d == null -> ErrorBox(error ?: "Could not load.", onRetry = { loading = true; scope.launch { load() } }, modifier = Modifier.weight(1f))
             else -> Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
+                Modifier.weight(1f).fillMaxWidth().widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 val p = d.profile
@@ -64,9 +64,10 @@ fun UserProfileScreen(
                         else Text(p.displayName.trim().take(2).uppercase(), color = Color(0xFF121212), fontWeight = FontWeight.Bold, fontSize = 26.sp)
                     }
                     Spacer(Modifier.width(16.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(p.displayName, color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 28.sp)
                         if (!p.username.isNullOrBlank()) Text("@${p.username}", color = c.muted, fontSize = 14.sp)
+                        OnlineStatusBadge(isOnline = p.isOnline, lastSeenAt = p.lastSeenAt)
                     }
                 }
                 if (!p.bio.isNullOrBlank()) Text(p.bio, color = c.ink, fontSize = 15.sp, lineHeight = 21.sp)

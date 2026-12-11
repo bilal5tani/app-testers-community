@@ -171,25 +171,51 @@ object AtcIcons {
         curveTo(9.2f, 8.5f, 10.5f, 9.6f, 11.2f, 9.8f)
         curveTo(11f, 7.4f, 11.5f, 5f, 12f, 3f); close()
     }
+    val Swap = strokeIcon("swap") {
+        moveTo(4f, 8f); horizontalLineTo(20f)
+        moveTo(16f, 4f); lineTo(20f, 8f); lineTo(16f, 12f)
+        moveTo(20f, 16f); horizontalLineTo(4f)
+        moveTo(8f, 12f); lineTo(4f, 16f); lineTo(8f, 20f)
+    }
 }
 
 @Composable
-fun AtcIcon(icon: ImageVector, tint: Color, size: Dp = 22.dp, modifier: Modifier = Modifier) {
-    Icon(icon, contentDescription = null, tint = tint, modifier = modifier.size(size))
+fun AtcIcon(
+    icon: ImageVector,
+    tint: Color,
+    size: Dp = 22.dp,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null
+) {
+    Icon(icon, contentDescription = contentDescription, tint = tint, modifier = modifier.size(size))
 }
 
 // ---------- Text helpers ----------
 @Composable
 fun SectionHeader(title: String, trailing: String? = null, onTrailingClick: (() -> Unit)? = null) {
     val c = Atc.colors
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(title, style = androidx.compose.material3.MaterialTheme.typography.titleLarge, color = c.ink)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(
+            title,
+            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+            color = c.ink,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
         if (trailing != null) {
-            val m = if (onTrailingClick != null) Modifier.clickable { onTrailingClick() }.padding(vertical = 10.dp) else Modifier
+            Spacer(Modifier.width(8.dp))
+            val m = if (onTrailingClick != null) {
+                Modifier
+                    .clip(CircleShape)
+                    .clickable { onTrailingClick() }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            } else Modifier
             Text(
                 trailing, modifier = m, color = if (onTrailingClick != null) c.ink else c.muted,
                 fontSize = if (onTrailingClick != null) 14.sp else 13.sp,
-                fontWeight = if (onTrailingClick != null) FontWeight.Bold else FontWeight.Normal
+                fontWeight = if (onTrailingClick != null) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
             )
         }
     }
@@ -199,7 +225,13 @@ fun SectionHeader(title: String, trailing: String? = null, onTrailingClick: (() 
 @Composable
 fun AtcCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = Atc.colors
-    val base = modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface)
+    val borderColor = if (c.isDark) c.line.copy(alpha = 0.65f) else c.divider
+    val shape = RoundedCornerShape(22.dp)
+    val base = modifier
+        .fillMaxWidth()
+        .clip(shape)
+        .background(c.surface)
+        .border(1.dp, borderColor, shape)
     Column(if (onClick != null) base.clickable { onClick() } else base, content = content)
 }
 
@@ -240,25 +272,39 @@ fun PillButton(
     val fg = if (enabled) content else c.muted
     Row(
         modifier.heightIn(min = height).clip(CircleShape).background(bg)
-            .then(if (outlined) Modifier.border(BorderStroke(1.5.dp, if (enabled) content else c.line), CircleShape) else Modifier)
+            .then(if (outlined) Modifier.border(BorderStroke(1.5.dp, if (enabled) c.line else c.divider), CircleShape) else Modifier)
             .clickable(enabled = enabled) { onClick() }.padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
     ) {
         if (leadingIcon != null) { AtcIcon(leadingIcon, fg, 18.dp); Spacer(Modifier.width(8.dp)) }
-        Text(text, color = fg, fontWeight = FontWeight.Bold, fontSize = 15.sp, textAlign = TextAlign.Center)
+        Text(
+            text,
+            color = fg,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
         if (trailingIcon != null) { Spacer(Modifier.width(8.dp)); AtcIcon(trailingIcon, fg, 18.dp) }
     }
 }
 
 @Composable
-fun CircleIconButton(icon: ImageVector, onClick: () -> Unit, badge: Boolean = false, modifier: Modifier = Modifier) {
+fun CircleIconButton(
+    icon: ImageVector,
+    onClick: () -> Unit,
+    badge: Boolean = false,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null
+) {
     val c = Atc.colors
     Box(modifier, contentAlignment = Alignment.TopEnd) {
         Box(
             Modifier.size(48.dp).clip(CircleShape).background(if (c.isDark) c.surfaceAlt else c.surface)
-                .border(1.5.dp, c.line, CircleShape).clickable { onClick() },
+                .border(1.dp, if (c.isDark) c.line else c.divider, CircleShape).clickable { onClick() },
             contentAlignment = Alignment.Center
-        ) { AtcIcon(icon, c.ink) }
+        ) { AtcIcon(icon, c.ink, contentDescription = contentDescription) }
         if (badge) Box(Modifier.size(11.dp).clip(CircleShape).background(Lime).border(2.dp, c.bg, CircleShape))
     }
 }
@@ -302,31 +348,204 @@ fun ThinBar(fraction: Float, modifier: Modifier = Modifier) {
 }
 
 // ---------- Bottom nav ----------
-data class NavItem(val label: String, val icon: ImageVector)
+data class NavItem(
+    val label: String,
+    val icon: ImageVector,
+    val badge: Boolean = false,
+    val badgeColor: Color? = null
+)
 
 @Composable
 fun AtcBottomBar(items: List<NavItem>, selectedIndex: Int, onSelect: (Int) -> Unit) {
     val c = Atc.colors
     Column(Modifier.background(c.navBg).navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.navBorder))
-        Row(Modifier.fillMaxWidth().height(72.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(68.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             items.forEachIndexed { i, item ->
                 val sel = i == selectedIndex
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().clickable(
-                        indication = null,
-                        interactionSource = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                    ) { onSelect(i) },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onSelect(i) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    Box(
-                        Modifier.width(56.dp).height(30.dp).clip(RoundedCornerShape(15.dp)).background(if (sel) c.navPillBg else Color.Transparent),
-                        contentAlignment = Alignment.Center
-                    ) { AtcIcon(item.icon, if (sel) c.navPillIcon else c.muted) }
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        Box(
+                            Modifier
+                                .width(50.dp)
+                                .height(28.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (sel) c.navPillBg else Color.Transparent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AtcIcon(
+                                icon = item.icon,
+                                tint = if (sel) c.navPillIcon else c.muted,
+                                size = 21.dp,
+                                contentDescription = item.label
+                            )
+                        }
+                        if (item.badge) {
+                            Box(
+                                Modifier
+                                    .padding(top = 1.dp, end = 6.dp)
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(item.badgeColor ?: Lime)
+                                    .border(1.5.dp, c.navBg, CircleShape)
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(2.dp))
-                    Text(item.label, fontSize = 12.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium, color = if (sel) c.ink else c.muted)
+                    Text(
+                        text = item.label,
+                        fontSize = 11.sp,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                        color = if (sel) c.ink else c.muted,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
                 }
             }
         }
     }
 }
+
+// ---------- Online presence status ----------
+fun formatLastSeen(lastSeenAt: String?, isOnline: Boolean, activeToday: Boolean = false): String {
+    if (isOnline) return "Online now"
+    if (!lastSeenAt.isNullOrBlank()) {
+        val instant = runCatching { java.time.OffsetDateTime.parse(lastSeenAt).toInstant() }.getOrNull()
+            ?: runCatching { java.time.Instant.parse(lastSeenAt) }.getOrNull()
+        if (instant != null) {
+            val now = java.time.Instant.now()
+            val mins = java.time.Duration.between(instant, now).toMinutes().coerceAtLeast(0)
+            val zone = java.time.ZoneId.systemDefault()
+            val zonedThen = instant.atZone(zone)
+            val zonedNow = now.atZone(zone)
+            val localDateThen = zonedThen.toLocalDate()
+            val localDateNow = zonedNow.toLocalDate()
+            val timeStr = zonedThen.format(java.time.format.DateTimeFormatter.ofPattern("h:mm a"))
+            return when {
+                mins < 5 -> "Online now"
+                mins < 60 -> "Last active ${mins}m ago"
+                localDateThen == localDateNow -> "Last active ${mins / 60}h ago · $timeStr"
+                localDateThen == localDateNow.minusDays(1) -> "Last active Yesterday · $timeStr"
+                else -> {
+                    val dateStr = zonedThen.format(java.time.format.DateTimeFormatter.ofPattern("MMM d, h:mm a"))
+                    "Last active $dateStr"
+                }
+            }
+        }
+    }
+    return if (activeToday) "Active today" else "Not active recently"
+}
+
+@Composable
+fun OnlineDot(isOnline: Boolean, activeToday: Boolean = false, size: Dp = 8.dp, modifier: Modifier = Modifier) {
+    val c = Atc.colors
+    val dotColor = when {
+        isOnline -> Color(0xFF22C55E)
+        activeToday -> if (c.isDark) Lime else Color(0xFFCA8A04)
+        else -> c.muted.copy(alpha = 0.5f)
+    }
+    Box(modifier.size(size).clip(CircleShape).background(dotColor))
+}
+
+@Composable
+fun OnlineStatusBadge(
+    isOnline: Boolean,
+    lastSeenAt: String?,
+    activeToday: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val c = Atc.colors
+    val label = formatLastSeen(lastSeenAt, isOnline, activeToday)
+    val onlineNow = isOnline || label == "Online now"
+    val recent = !onlineNow && (activeToday || label.contains("m ago") || label.contains("h ago") || label.contains("Yesterday"))
+    val bg = when {
+        onlineNow -> if (c.isDark) Color(0xFF22C55E).copy(alpha = 0.2f) else Color(0xFFDCFCE7)
+        recent -> if (c.isDark) Lime.copy(alpha = 0.16f) else Color(0xFFFEF9C3)
+        else -> c.surfaceAlt
+    }
+    val fg = when {
+        onlineNow -> if (c.isDark) Color(0xFF4ADE80) else Color(0xFF15803D)
+        recent -> if (c.isDark) Lime else Color(0xFF854D0E)
+        else -> c.muted
+    }
+    Row(
+        modifier
+            .clip(CircleShape)
+            .background(bg)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        OnlineDot(isOnline = onlineNow, activeToday = recent, size = 7.dp)
+        Text(
+            label,
+            color = fg,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun OnlineFilterPill(
+    label: String,
+    selected: Boolean,
+    showOnlineDot: Boolean = true,
+    leadingIcon: ImageVector? = null,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val c = Atc.colors
+    val bg = if (selected) (if (c.isDark) c.accent else c.ink) else c.surface
+    val fg = if (selected) (if (c.isDark) c.onAccent else c.accent) else c.ink
+    val border = if (selected) bg else c.line
+    Row(
+        modifier
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(bg)
+            .border(1.5.dp, border, CircleShape)
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        if (showOnlineDot) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF22C55E))
+            )
+        } else if (leadingIcon != null) {
+            AtcIcon(leadingIcon, fg, 15.dp)
+        }
+        Text(
+            label,
+            color = fg,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+

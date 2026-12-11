@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -22,8 +23,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.apptesters.data.AuthRepository
 import com.apptesters.data.NetworkMonitor
+import com.apptesters.data.RealtimeFeeds
 import com.apptesters.data.SupabaseClientProvider
 import com.apptesters.data.dto.NotificationDto
+import com.apptesters.data.repository.AppsRepository
 import com.apptesters.data.repository.CommunityRepository
 import com.apptesters.data.repository.PreferencesRepository
 import com.apptesters.data.repository.ProfileRepository
@@ -35,24 +38,26 @@ import com.apptesters.ui.screens.*
 import com.apptesters.ui.theme.Atc
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 enum class AppDestination(val title: String) {
     HOME("Home"),
     DISCOVER("Discover"),
-    ADD_APP("Add App"),
+    SWAP("Swap"),
+    ADD_APP("Add"),
     NOTIFICATIONS("Inbox"),
     PROFILE("Profile")
 }
 
 sealed interface SubScreen {
-    data object None : SubScreen
     data class AppDetail(val appId: String) : SubScreen
     data class LiveProgress(val appId: String) : SubScreen
     data object Leaderboard : SubScreen
+    data class SwapHub(val targetAppId: String? = null) : SubScreen
     data class NotificationDetail(val notification: NotificationDto) : SubScreen
-    data class UserProfile(val userId: String, val back: SubScreen) : SubScreen
+    data class UserProfile(val userId: String) : SubScreen
     data object Settings : SubScreen
     data object EditProfile : SubScreen
     data object NotificationSettings : SubScreen
@@ -108,7 +113,9 @@ private fun ProfileGate() {
         state = GateState.Loading
         val result = ProfileRepository().getProfile()
         state = if (result.isSuccess) {
-            val username = result.getOrNull()?.profile?.username
+            val profile = result.getOrNull()
+            DiscoverBadge.setMyAppIds(profile?.myApps?.map { it.id }?.toSet() ?: emptySet())
+            val username = profile?.profile?.username
             if (username.isNullOrBlank()) GateState.NeedsSetup else resolvePostProfileGate()
         } else {
             GateState.Failed(result.exceptionOrNull()?.userMessage() ?: "Something went wrong.")
@@ -130,203 +137,284 @@ private fun ProfileGate() {
         )
         GateState.Ready -> MainAppNavigation()
         is GateState.Failed -> Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxSize().background(Atc.colors.bg).statusBarsPadding().navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(s.message, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error)
-            Button(onClick = { attempt++ }, modifier = Modifier.padding(top = 16.dp)) { Text("Retry") }
-            TextButton(onClick = { scope.launch { AuthRepository(context).signOut() } }) { Text("Sign out") }
+            ErrorBox(
+                message = s.message,
+                onRetry = { attempt++ },
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(
+                onClick = { scope.launch { AuthRepository(context).signOut() } },
+                modifier = Modifier.padding(bottom = 24.dp)
+            ) {
+                Text("Sign out", color = Atc.colors.muted, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
 
 @Composable
 private fun CenteredLoader() {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
+    Box(modifier = Modifier.fillMaxSize().background(Atc.colors.bg), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = if (Atc.colors.isDark) Atc.colors.accent else Atc.colors.ink)
     }
 }
 
 @Composable
 fun MainAppNavigation() {
     var currentDestination by remember { mutableStateOf(AppDestination.HOME) }
-    var subScreen by remember { mutableStateOf<SubScreen>(SubScreen.None) }
+    val backStack = remember { mutableStateListOf<SubScreen>() }
+    var hasPendingSwaps by remember { mutableStateOf(false) }
 
-    PushSetup()
+    fun pushSub(screen: SubScreen) {
+        backStack.add(screen)
+    }
 
-    // Offline banner, and a reload of the current screen when the connection comes back.
-    val netContext = LocalContext.current
-    var online by remember { mutableStateOf(true) }
-    var reloadTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        var wasOffline = false
-        NetworkMonitor.isOnline(netContext).collect { now ->
-            online = now
-            if (now && wasOffline) reloadTick++
-            wasOffline = !now
+    fun popSub() {
+        if (backStack.isNotEmpty()) {
+            backStack.removeAt(backStack.lastIndex)
         }
     }
 
-    // Tap on a push notification: jump to the app, its live progress, home, discover, or inbox.
+    fun clearSubsAndGo(dest: AppDestination) {
+        backStack.clear()
+        currentDestination = dest
+    }
+
+    PushSetup()
+
+    val navContext = LocalContext.current
+    val prefs = remember { PreferencesRepository(navContext.applicationContext) }
+    val seenAppIds by prefs.seenAppIdsFlow.collectAsState(initial = emptySet())
+    var discoverBaselineMs by remember { mutableStateOf<Long?>(null) }
+    val discoverHasNew by DiscoverBadge.hasNew.collectAsState()
+
+    LaunchedEffect(Unit) {
+        val baseline = prefs.getOrCreateDiscoverBaseline()
+        discoverBaselineMs = baseline
+        DiscoverBadge.updateContext(baseline, seenAppIds)
+        AppsRepository().discover(limit = 20, offset = 0).onSuccess { list ->
+            DiscoverBadge.updateApps(list)
+        }
+    }
+
+    LaunchedEffect(discoverBaselineMs, seenAppIds) {
+        val base = discoverBaselineMs ?: return@LaunchedEffect
+        DiscoverBadge.updateContext(base, seenAppIds)
+    }
+
+    val latestDestination by rememberUpdatedState(currentDestination)
+    LaunchedEffect(Unit) {
+        runCatching {
+            RealtimeFeeds.discoverChanges().collect {
+                if (latestDestination != AppDestination.DISCOVER) {
+                    delay(1_500)
+                    AppsRepository().discover(limit = 20, offset = 0).onSuccess { list ->
+                        DiscoverBadge.updateApps(list)
+                    }
+                }
+            }
+        }
+    }
+
+    var online by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        NetworkMonitor.isOnline(navContext).collect { now ->
+            online = now
+        }
+    }
+
+    // Tap on a push notification: jump to the app, its live progress, home, discover, swaps, or inbox.
     val deepLink by DeepLink.pending.collectAsState()
     LaunchedEffect(deepLink) {
         val r = deepLink ?: return@LaunchedEffect
         val parts = r.split("/")
         when {
-            parts.size >= 3 && parts[0] == "app" && parts[2] == "progress" -> subScreen = SubScreen.LiveProgress(parts[1])
-            parts.size >= 2 && parts[0] == "app" -> subScreen = SubScreen.AppDetail(parts[1])
-            r == "discover" -> { subScreen = SubScreen.None; currentDestination = AppDestination.DISCOVER }
-            r == "home" -> { subScreen = SubScreen.None; currentDestination = AppDestination.HOME }
-            else -> { subScreen = SubScreen.None; currentDestination = AppDestination.NOTIFICATIONS }
+            parts.size >= 3 && parts[0] == "app" && parts[2] == "progress" -> {
+                backStack.clear()
+                pushSub(SubScreen.LiveProgress(parts[1]))
+            }
+            parts.size >= 2 && parts[0] == "app" -> {
+                backStack.clear()
+                pushSub(SubScreen.AppDetail(parts[1]))
+            }
+            r == "swaps" -> clearSubsAndGo(AppDestination.SWAP)
+            r == "discover" -> clearSubsAndGo(AppDestination.DISCOVER)
+            r == "home" -> clearSubsAndGo(AppDestination.HOME)
+            else -> clearSubsAndGo(AppDestination.NOTIFICATIONS)
         }
         DeepLink.consume()
     }
 
     // Phone back button / gesture: step back one level; only the Home tab lets the app close.
-    BackHandler(enabled = subScreen != SubScreen.None || currentDestination != AppDestination.HOME) {
-        when (subScreen) {
-            SubScreen.None -> currentDestination = AppDestination.HOME
-            is SubScreen.EditProfile, is SubScreen.NotificationSettings,
-            is SubScreen.Appearance, is SubScreen.PrivacyAccount, is SubScreen.BlockedUsers -> subScreen = SubScreen.Settings
-            is SubScreen.UserProfile -> subScreen = (subScreen as SubScreen.UserProfile).back
-            else -> subScreen = SubScreen.None
+    BackHandler(enabled = backStack.isNotEmpty() || currentDestination != AppDestination.HOME) {
+        if (backStack.isNotEmpty()) {
+            popSub()
+        } else {
+            currentDestination = AppDestination.HOME
         }
     }
 
     Box(Modifier.fillMaxSize()) {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        key(reloadTick) {
-        when (val screen = subScreen) {
-            is SubScreen.AppDetail -> {
-                AppDetailScreen(
-                    appId = screen.appId,
-                    onBack = { subScreen = SubScreen.None },
-                    onNavigateToLiveProgress = { id -> subScreen = SubScreen.LiveProgress(id) }
-                )
-            }
-            is SubScreen.LiveProgress -> {
-                LiveProgressScreen(
-                    appId = screen.appId,
-                    onBack = { subScreen = SubScreen.None },
-                    onOpenProfile = { id -> subScreen = SubScreen.UserProfile(id, screen) }
-                )
-            }
-            is SubScreen.Leaderboard -> {
-                LeaderboardScreen(
-                    onBack = { subScreen = SubScreen.None },
-                    onOpenProfile = { id -> subScreen = SubScreen.UserProfile(id, SubScreen.Leaderboard) },
-                    onOpenApp = { id -> subScreen = SubScreen.AppDetail(id) }
-                )
-            }
-            is SubScreen.NotificationDetail -> {
-                NotificationDetailScreen(
-                    notification = screen.notification,
-                    onBack = { subScreen = SubScreen.None },
-                    onOpenApp = { id -> subScreen = SubScreen.AppDetail(id) },
-                    onOpenProfile = { id -> subScreen = SubScreen.UserProfile(id, screen) }
-                )
-            }
-            is SubScreen.UserProfile -> {
-                UserProfileScreen(
-                    userId = screen.userId,
-                    onBack = { subScreen = screen.back },
-                    onOpenApp = { id -> subScreen = SubScreen.AppDetail(id) }
-                )
-            }
-            is SubScreen.Settings -> {
-                SettingsScreen(
-                    onNavigateToEditProfile = { subScreen = SubScreen.EditProfile },
-                    onNavigateToNotificationSettings = { subScreen = SubScreen.NotificationSettings },
-                    onNavigateToAppearance = { subScreen = SubScreen.Appearance },
-                    onNavigateToPrivacy = { subScreen = SubScreen.PrivacyAccount },
-                    onNavigateToBlocked = { subScreen = SubScreen.BlockedUsers },
-                    onBack = { subScreen = SubScreen.None }
-                )
-            }
-            is SubScreen.EditProfile -> {
-                EditProfileScreen(
-                    onBack = { subScreen = SubScreen.Settings },
-                    onSaved = { subScreen = SubScreen.Settings }
-                )
-            }
-            is SubScreen.NotificationSettings -> {
-                NotificationSettingsScreen(onBack = { subScreen = SubScreen.Settings })
-            }
-            is SubScreen.Appearance -> {
-                AppearanceScreen(onBack = { subScreen = SubScreen.Settings })
-            }
-            is SubScreen.BlockedUsers -> {
-                BlockedUsersScreen(onBack = { subScreen = SubScreen.Settings })
-            }
-            is SubScreen.PrivacyAccount -> {
-                PrivacyAccountScreen(
-                    onBack = { subScreen = SubScreen.Settings },
-                    onSignedOut = { /* AppRoot switches to Onboarding by itself */ }
-                )
-            }
-            SubScreen.None -> {
-                val tabs = listOf(
-                    AppDestination.HOME to NavItem("Home", AtcIcons.Home),
-                    AppDestination.DISCOVER to NavItem("Discover", AtcIcons.Compass),
-                    AppDestination.ADD_APP to NavItem("Add app", AtcIcons.Plus),
-                    AppDestination.PROFILE to NavItem("Profile", AtcIcons.Person),
-                )
-                Scaffold(
-                    containerColor = Atc.colors.bg,
-                    contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
-                    bottomBar = {
-                        AtcBottomBar(
-                            items = tabs.map { it.second },
-                            selectedIndex = tabs.indexOfFirst { it.first == currentDestination },
-                            onSelect = { currentDestination = tabs[it].first }
-                        )
-                    }
-                ) { innerPadding ->
-                    Box(modifier = Modifier.padding(innerPadding)) {
-                        when (currentDestination) {
-                            AppDestination.HOME -> HomeScreen(
-                                onNavigateToDiscover = { currentDestination = AppDestination.DISCOVER },
-                                onNavigateToAppDetail = { appId -> subScreen = SubScreen.AppDetail(appId) },
-                                onNavigateToLiveProgress = { appId -> subScreen = SubScreen.LiveProgress(appId) },
-                                onNavigateToInbox = { currentDestination = AppDestination.NOTIFICATIONS },
-                                onNavigateToAddApp = { currentDestination = AppDestination.ADD_APP },
-                                onNavigateToLeaderboard = { subScreen = SubScreen.Leaderboard }
+        Surface(modifier = Modifier.fillMaxSize(), color = Atc.colors.bg) {
+            when (val screen = backStack.lastOrNull()) {
+                is SubScreen.AppDetail -> {
+                    AppDetailScreen(
+                        appId = screen.appId,
+                        onBack = { popSub() },
+                        onNavigateToLiveProgress = { id -> pushSub(SubScreen.LiveProgress(id)) },
+                        onNavigateToSwap = { id -> pushSub(SubScreen.SwapHub(targetAppId = id)) }
+                    )
+                }
+                is SubScreen.LiveProgress -> {
+                    LiveProgressScreen(
+                        appId = screen.appId,
+                        onBack = { popSub() },
+                        onOpenProfile = { id -> pushSub(SubScreen.UserProfile(id)) }
+                    )
+                }
+                is SubScreen.Leaderboard -> {
+                    LeaderboardScreen(
+                        onBack = { popSub() },
+                        onOpenProfile = { id -> pushSub(SubScreen.UserProfile(id)) },
+                        onOpenApp = { id -> pushSub(SubScreen.AppDetail(id)) }
+                    )
+                }
+                is SubScreen.SwapHub -> {
+                    SwapHubScreen(
+                        initialTargetAppId = screen.targetAppId,
+                        onBack = { popSub() },
+                        onOpenApp = { id -> pushSub(SubScreen.AppDetail(id)) },
+                        onOpenProfile = { id -> pushSub(SubScreen.UserProfile(id)) },
+                        onNavigateToAddApp = { clearSubsAndGo(AppDestination.ADD_APP) },
+                        onPendingSwapsChanged = { hasPendingSwaps = it > 0 }
+                    )
+                }
+                is SubScreen.NotificationDetail -> {
+                    NotificationDetailScreen(
+                        notification = screen.notification,
+                        onBack = { popSub() },
+                        onOpenApp = { id -> pushSub(SubScreen.AppDetail(id)) },
+                        onOpenProfile = { id -> pushSub(SubScreen.UserProfile(id)) },
+                        onOpenSwaps = { clearSubsAndGo(AppDestination.SWAP) }
+                    )
+                }
+                is SubScreen.UserProfile -> {
+                    UserProfileScreen(
+                        userId = screen.userId,
+                        onBack = { popSub() },
+                        onOpenApp = { id -> pushSub(SubScreen.AppDetail(id)) }
+                    )
+                }
+                is SubScreen.Settings -> {
+                    SettingsScreen(
+                        onNavigateToEditProfile = { pushSub(SubScreen.EditProfile) },
+                        onNavigateToNotificationSettings = { pushSub(SubScreen.NotificationSettings) },
+                        onNavigateToAppearance = { pushSub(SubScreen.Appearance) },
+                        onNavigateToPrivacy = { pushSub(SubScreen.PrivacyAccount) },
+                        onNavigateToBlocked = { pushSub(SubScreen.BlockedUsers) },
+                        onBack = { popSub() }
+                    )
+                }
+                is SubScreen.EditProfile -> {
+                    EditProfileScreen(
+                        onBack = { popSub() },
+                        onSaved = { popSub() }
+                    )
+                }
+                is SubScreen.NotificationSettings -> {
+                    NotificationSettingsScreen(onBack = { popSub() })
+                }
+                is SubScreen.Appearance -> {
+                    AppearanceScreen(onBack = { popSub() })
+                }
+                is SubScreen.BlockedUsers -> {
+                    BlockedUsersScreen(onBack = { popSub() })
+                }
+                is SubScreen.PrivacyAccount -> {
+                    PrivacyAccountScreen(
+                        onBack = { popSub() },
+                        onSignedOut = { /* AppRoot switches to Onboarding by itself */ }
+                    )
+                }
+                null -> {
+                    val tabs = listOf(
+                        AppDestination.HOME to NavItem("Home", AtcIcons.Home),
+                        AppDestination.DISCOVER to NavItem(
+                            "Discover",
+                            AtcIcons.Compass,
+                            badge = discoverHasNew,
+                            badgeColor = Atc.colors.danger
+                        ),
+                        AppDestination.SWAP to NavItem("Swap", AtcIcons.Swap, badge = hasPendingSwaps),
+                        AppDestination.ADD_APP to NavItem("Add", AtcIcons.Plus),
+                        AppDestination.PROFILE to NavItem("Profile", AtcIcons.Person),
+                    )
+                    Scaffold(
+                        containerColor = Atc.colors.bg,
+                        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
+                        bottomBar = {
+                            AtcBottomBar(
+                                items = tabs.map { it.second },
+                                selectedIndex = tabs.indexOfFirst { it.first == currentDestination },
+                                onSelect = { currentDestination = tabs[it].first }
                             )
-                            AppDestination.DISCOVER -> DiscoverScreen(
-                                onNavigateToAppDetail = { appId -> subScreen = SubScreen.AppDetail(appId) },
-                                onNavigateToLeaderboard = { subScreen = SubScreen.Leaderboard }
-                            )
-                            AppDestination.ADD_APP -> AddAppScreen(
-                                onAppCreated = { currentDestination = AppDestination.HOME },
-                                onNavigateToDiscover = { currentDestination = AppDestination.DISCOVER }
-                            )
-                            AppDestination.NOTIFICATIONS -> {
-                                NotificationsScreen(
-                                    onOpenNotification = { n -> subScreen = SubScreen.NotificationDetail(n) },
-                                    onBack = { currentDestination = AppDestination.HOME }
+                        }
+                    ) { innerPadding ->
+                        Box(modifier = Modifier.padding(innerPadding)) {
+                            when (currentDestination) {
+                                AppDestination.HOME -> HomeScreen(
+                                    onNavigateToDiscover = { currentDestination = AppDestination.DISCOVER },
+                                    onNavigateToAppDetail = { appId -> pushSub(SubScreen.AppDetail(appId)) },
+                                    onNavigateToLiveProgress = { appId -> pushSub(SubScreen.LiveProgress(appId)) },
+                                    onNavigateToInbox = { currentDestination = AppDestination.NOTIFICATIONS },
+                                    onNavigateToAddApp = { currentDestination = AppDestination.ADD_APP },
+                                    onNavigateToLeaderboard = { pushSub(SubScreen.Leaderboard) },
+                                    onNavigateToSwapHub = { currentDestination = AppDestination.SWAP },
+                                    onPendingSwapsChanged = { hasPendingSwaps = it > 0 }
+                                )
+                                AppDestination.DISCOVER -> DiscoverScreen(
+                                    onNavigateToAppDetail = { appId -> pushSub(SubScreen.AppDetail(appId)) },
+                                    onNavigateToLeaderboard = { pushSub(SubScreen.Leaderboard) }
+                                )
+                                AppDestination.SWAP -> SwapHubScreen(
+                                    onBack = null,
+                                    onOpenApp = { appId -> pushSub(SubScreen.AppDetail(appId)) },
+                                    onOpenProfile = { userId -> pushSub(SubScreen.UserProfile(userId)) },
+                                    onNavigateToAddApp = { currentDestination = AppDestination.ADD_APP },
+                                    onPendingSwapsChanged = { hasPendingSwaps = it > 0 }
+                                )
+                                AppDestination.ADD_APP -> AddAppScreen(
+                                    onAppCreated = { currentDestination = AppDestination.HOME },
+                                    onNavigateToDiscover = { currentDestination = AppDestination.DISCOVER }
+                                )
+                                AppDestination.NOTIFICATIONS -> {
+                                    NotificationsScreen(
+                                        onOpenNotification = { n -> pushSub(SubScreen.NotificationDetail(n)) },
+                                        onBack = { currentDestination = AppDestination.HOME }
+                                    )
+                                }
+                                AppDestination.PROFILE -> ProfileScreen(
+                                    onNavigateToSettings = { pushSub(SubScreen.Settings) },
+                                    onNavigateToEditProfile = { pushSub(SubScreen.EditProfile) },
+                                    onNavigateToAppDetail = { appId -> pushSub(SubScreen.AppDetail(appId)) },
+                                    onNavigateToLeaderboard = { pushSub(SubScreen.Leaderboard) }
                                 )
                             }
-                            AppDestination.PROFILE -> ProfileScreen(
-                                onNavigateToSettings = { subScreen = SubScreen.Settings },
-                                onNavigateToEditProfile = { subScreen = SubScreen.EditProfile },
-                                onNavigateToAppDetail = { appId -> subScreen = SubScreen.AppDetail(appId) },
-                                onNavigateToLeaderboard = { subScreen = SubScreen.Leaderboard }
-                            )
                         }
                     }
                 }
             }
         }
-        } // key(reloadTick)
-    }
-    if (!online) {
-        Box(
-            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp)
-                .clip(CircleShape).background(Color(0xFF121212)).padding(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            Text("No internet connection", color = Color(0xFFF3F1EA), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        if (!online) {
+            Box(
+                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 6.dp)
+                    .clip(CircleShape).background(Color(0xFF121212)).padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text("No internet connection", color = Color(0xFFF3F1EA), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
         }
-    }
     }
 }

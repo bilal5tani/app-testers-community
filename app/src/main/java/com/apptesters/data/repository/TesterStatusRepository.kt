@@ -4,6 +4,7 @@ import com.apptesters.data.SupabaseClientProvider
 import com.apptesters.data.dto.TesterStatusDto
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Columns
 import java.time.Instant
 
 /**
@@ -38,8 +39,21 @@ class TesterStatusRepository {
     }
 
     suspend fun getAppTesterStatuses(appId: String): Result<List<TesterStatusDto>> = runCatching {
-        client.from("tester_status").select {
+        client.from("tester_status").select(
+            Columns.list(
+                "id",
+                "app_id",
+                "tester_id",
+                "package_name",
+                "install_state",
+                "installed_version_name",
+                "installed_version_code",
+                "verified_at",
+                "updated_at"
+            )
+        ) {
             filter { eq("app_id", appId) }
+            limit(200)
         }.decodeList<TesterStatusDto>()
     }
 }

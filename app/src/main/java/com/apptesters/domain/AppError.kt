@@ -19,6 +19,8 @@ sealed class AppError : Exception() {
     data object RejoinNeedsApproval : AppError()
     data object RejoinDenied : AppError()
     data object TestFirstRequired : AppError()
+    data object SwapAlreadyExists : AppError()
+    data object SwapNotPending : AppError()
     data object Network : AppError()
     data class Unknown(override val message: String) : AppError()
 
@@ -42,6 +44,8 @@ sealed class AppError : Exception() {
                 msg.contains("rejoin_needs_approval") -> RejoinNeedsApproval
                 msg.contains("rejoin_denied") -> RejoinDenied
                 msg.contains("test_first_required") -> TestFirstRequired
+                msg.contains("swap_already_exists") -> SwapAlreadyExists
+                msg.contains("swap_not_pending") -> SwapNotPending
                 msg.contains("blocked") -> Blocked
                 msg.contains("Unable to resolve host") || msg.contains("timeout", ignoreCase = true) ||
                     msg.contains("Failed to connect") -> Network

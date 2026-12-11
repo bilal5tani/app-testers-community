@@ -17,10 +17,14 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.apptesters.data.repository.PresenceRepository
 import com.apptesters.data.repository.SettingsRepository
 import com.apptesters.domain.InstallVerificationManager
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
-/** Call once inside the signed-in part of the app: asks for permission, registers the FCM token, and syncs topics/reminders/install status. */
+/** Call once inside the signed-in part of the app: asks for permission, registers the FCM token, syncs presence/reminders/install status. */
 @Composable
 fun PushSetup() {
     val context = LocalContext.current
@@ -54,9 +58,21 @@ fun PushSetup() {
         }
     }
 
+    LaunchedEffect(lifecycleOwner) {
+        val presenceRepo = PresenceRepository()
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isActive) {
+                runCatching { presenceRepo.ping() }
+                delay(180_000L)
+            }
+        }
+    }
+
     LaunchedEffect(resumeTick) {
-        if (resumeTick > 0) {
+        if (resumeTick > 1) {
+            delay(1_200L)
             runCatching { InstallVerificationManager().syncFromHome(context) }
         }
     }
 }
+

@@ -21,6 +21,8 @@ fun Throwable.userMessage(): String = when (this) {
     is AppError.RejoinNeedsApproval -> "You left this test. Ask the developer to let you rejoin."
     is AppError.RejoinDenied -> "The developer declined your request to rejoin."
     is AppError.TestFirstRequired -> "Join and test at least 1 community app first to unlock listing yours."
+    is AppError.SwapAlreadyExists -> "A swap request or active swap already exists for these apps."
+    is AppError.SwapNotPending -> "This swap request has already been handled."
     is AppError.Blocked -> "This action is not available."
     is AppError.Network -> "No internet connection. Please try again."
     is AppError.Unknown -> "Something went wrong. Please try again."

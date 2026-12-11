@@ -199,8 +199,8 @@ fun CommunityGroupSetupScreen(
                     },
                     modifier = Modifier.fillMaxWidth().testTag("onboarding_open_community_group_button"),
                     height = 50.dp,
-                    container = c.heroAccent,
-                    content = if (c.isDark) c.onAccent else c.ink,
+                    container = if (c.isDark) c.heroInk else c.accent,
+                    content = if (c.isDark) c.accent else c.onAccent,
                     leadingIcon = AtcIcons.Group,
                     trailingIcon = AtcIcons.ExternalLink
                 )

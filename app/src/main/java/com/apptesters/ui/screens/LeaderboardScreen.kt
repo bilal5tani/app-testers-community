@@ -40,6 +40,8 @@ import com.apptesters.ui.theme.Bricolage
 import com.apptesters.ui.theme.Lime
 import kotlinx.coroutines.launch
 
+private const val LEADERBOARD_PAGE = 25
+
 private val FILTERS = listOf(
     "all" to "Top XP",
     "streaks" to "Reciprocity streaks",
@@ -59,15 +61,18 @@ fun LeaderboardScreen(
     var data by remember { mutableStateOf<LeaderboardResponseDto?>(null) }
     var loading by remember { mutableStateOf(true) }
     var isRefreshing by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var hasMore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var rulesOpen by remember { mutableStateOf(false) }
 
     suspend fun load(isPull: Boolean = false) {
         if (isPull) isRefreshing = true
         else if (data == null) loading = true
-        val res = LeaderboardRepository().getLeaderboard(filter = filter)
-        res.onSuccess {
-            data = it
+        val res = LeaderboardRepository().getLeaderboard(filter = filter, limit = LEADERBOARD_PAGE, offset = 0)
+        res.onSuccess { resp ->
+            data = resp
+            hasMore = resp.hasMore ?: (resp.entries.size >= LEADERBOARD_PAGE && resp.entries.size < resp.totalTesters)
             error = null
         }
         res.onFailure {
@@ -75,6 +80,27 @@ fun LeaderboardScreen(
         }
         loading = false
         isRefreshing = false
+    }
+
+    suspend fun loadMore() {
+        val current = data ?: return
+        if (loadingMore || !hasMore) return
+        loadingMore = true
+        val res = LeaderboardRepository().getLeaderboard(
+            filter = filter,
+            limit = LEADERBOARD_PAGE,
+            offset = current.entries.size
+        )
+        res.onSuccess { page ->
+            val merged = (current.entries + page.entries).distinctBy { it.userId }
+            data = current.copy(
+                totalTesters = page.totalTesters,
+                hasMore = page.hasMore,
+                entries = merged
+            )
+            hasMore = page.hasMore ?: (page.entries.size >= LEADERBOARD_PAGE && merged.size < page.totalTesters)
+        }
+        loadingMore = false
     }
 
     LaunchedEffect(filter) { load() }
@@ -102,7 +128,7 @@ fun LeaderboardScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().background(c.bg),
+        Modifier.fillMaxSize().background(c.bg).navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         AtcTopBar(onBack = onBack) {
@@ -245,6 +271,20 @@ fun LeaderboardScreen(
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                        if (hasMore) {
+                            item(key = "leaderboard_load_more") {
+                                PillButton(
+                                    text = if (loadingMore) "Loading..." else "Load more",
+                                    onClick = { scope.launch { loadMore() } },
+                                    enabled = !loadingMore,
+                                    outlined = true,
+                                    content = c.ink,
+                                    height = 48.dp,
+                                    modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp).testTag("leaderboard_load_more_button")
+                                )
                             }
                         }
                     }
@@ -554,8 +594,8 @@ private fun LeaderboardRow(
                     Box(Modifier.clip(CircleShape).background(Lime).padding(horizontal = 7.dp, vertical = 2.dp)) {
                         Text("You", color = c.onAccent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                     }
-                } else if (entry.activeToday) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(Lime))
+                } else if (entry.isOnline || entry.activeToday) {
+                    OnlineDot(isOnline = entry.isOnline, activeToday = entry.activeToday, size = 8.dp)
                 }
             }
             Text(

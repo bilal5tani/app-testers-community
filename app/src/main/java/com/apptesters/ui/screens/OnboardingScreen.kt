@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,11 +61,15 @@ fun OnboardingScreen(onSignedIn: () -> Unit = {}) {
     var copiedEmail by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<AuthNotice?>(null) }
 
-    Column(
-        Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+    Box(
+        Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding(),
+        contentAlignment = Alignment.TopCenter
     ) {
+        Column(
+            Modifier.fillMaxSize().widthIn(max = 640.dp)
+                .verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.foundation.Image(painterResource(R.drawable.ic_logo), null, Modifier.size(40.dp))
             Spacer(Modifier.width(10.dp))
@@ -192,11 +198,37 @@ fun OnboardingScreen(onSignedIn: () -> Unit = {}) {
                     }
                 }
             )
-            Text(
-                "By continuing you agree to our Terms and Privacy Policy.",
-                color = Color(0xFF8E8A7B), fontSize = 12.sp, modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Center
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { AppInstallVerifier.openExternalUrl(context, AppConfig.PRIVACY_POLICY_URL) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .testTag("onboarding_privacy_policy_link"),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = buildAnnotatedString {
+                        append("By continuing you agree to our ")
+                        withStyle(
+                            SpanStyle(
+                                color = Lime,
+                                fontWeight = FontWeight.SemiBold,
+                                textDecoration = TextDecoration.Underline
+                            )
+                        ) {
+                            append("Privacy Policy")
+                        }
+                        append(".")
+                    },
+                    color = Color(0xFF9C9889),
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
         }
     }
 }

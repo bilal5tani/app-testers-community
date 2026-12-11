@@ -56,6 +56,8 @@ fun HomeScreen(
     onNavigateToInbox: () -> Unit = {},
     onNavigateToAddApp: () -> Unit = {},
     onNavigateToLeaderboard: () -> Unit = {},
+    onNavigateToSwapHub: () -> Unit = {},
+    onPendingSwapsChanged: (Int) -> Unit = {},
 ) {
     val c = Atc.colors
     val context = LocalContext.current
@@ -70,6 +72,7 @@ fun HomeScreen(
     var checkingId by remember { mutableStateOf<String?>(null) }
     var installPromptApp by remember { mutableStateOf<TodayCheckInDto?>(null) }
     var resumeTick by remember { mutableIntStateOf(0) }
+    var selectedMyAppIndex by remember { mutableIntStateOf(0) }
 
     DisposableEffect(lifecycleOwner) {
         val obs = LifecycleEventObserver { _, event ->
@@ -87,6 +90,7 @@ fun HomeScreen(
             data = loaded
             error = null
             loaded?.let { home ->
+                onPendingSwapsChanged(home.pendingSwapsCount)
                 val pending = home.todayCheckins.count { !it.checkedInToday }
                 DailyReminderScheduler.updateSchedule(context, pendingCount = pending)
             }
@@ -111,11 +115,11 @@ fun HomeScreen(
         }
     }
 
-    // Live updates via Realtime
+    // Live updates via Realtime (debounced/conflated)
     LaunchedEffect(Unit) {
         runCatching {
             RealtimeFeeds.discoverChanges().collect {
-                delay(450)
+                delay(1_500)
                 load(isPull = false)
             }
         }
@@ -160,7 +164,7 @@ fun HomeScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Column(Modifier.fillMaxWidth().widthIn(max = 640.dp)) {
-                        // Header
+                        // Clean 2-action Header (Swap is a dedicated bottom tab)
                         Row(
                             Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -171,29 +175,61 @@ fun HomeScreen(
                                 Text("Salam,", color = c.muted, fontSize = 13.sp)
                                 Text(
                                     name.substringBefore(" ").ifBlank { "there" }, color = c.ink,
-                                    fontFamily = Bricolage, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 24.sp
+                                    fontFamily = Bricolage, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 24.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
                                 )
                             }
                             CircleIconButton(
-                                AtcIcons.Trophy,
-                                onNavigateToLeaderboard,
-                                modifier = Modifier.testTag("home_leaderboard_button")
+                                icon = AtcIcons.Trophy,
+                                onClick = onNavigateToLeaderboard,
+                                modifier = Modifier.testTag("home_leaderboard_button"),
+                                contentDescription = "Leaderboard"
                             )
                             Spacer(Modifier.width(8.dp))
-                            CircleIconButton(AtcIcons.Bell, onNavigateToInbox, badge = d.unreadNotifications > 0)
+                            CircleIconButton(
+                                icon = AtcIcons.Bell,
+                                onClick = onNavigateToInbox,
+                                badge = d.unreadNotifications > 0,
+                                contentDescription = "Notifications"
+                            )
                         }
 
                         Column(
                             Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(24.dp)
+                            verticalArrangement = Arrangement.spacedBy(20.dp)
                         ) {
-                            // Hero
-                            val app = d.myApp
-                            if (app != null) {
+                            // Hero: user's active apps or clear onboarding step
+                            val myApps = d.myApps.ifEmpty { listOfNotNull(d.myApp) }
+                            if (myApps.isNotEmpty()) {
+                                val safeIdx = selectedMyAppIndex.coerceIn(myApps.indices)
+                                val app = myApps[safeIdx]
                                 Column(
                                     Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBg).padding(20.dp),
-                                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
+                                    if (myApps.size > 1) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            myApps.forEachIndexed { idx, item ->
+                                                val activeTab = idx == safeIdx
+                                                Box(
+                                                    Modifier
+                                                        .clip(CircleShape)
+                                                        .background(if (activeTab) c.heroAccent else c.heroSegOff)
+                                                        .clickable { selectedMyAppIndex = idx }
+                                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                                ) {
+                                                    Text(
+                                                        item.title,
+                                                        color = if (activeTab) c.onAccent else c.heroInk,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 12.sp,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         AppIcon(app.iconUrl, app.title, 44.dp)
                                         Spacer(Modifier.width(12.dp))
@@ -211,9 +247,9 @@ fun HomeScreen(
                                         }
                                     }
                                     Row(verticalAlignment = Alignment.Bottom) {
-                                        Text("${app.joinedCount}", color = c.heroInk, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 60.sp, lineHeight = 60.sp)
+                                        Text("${app.joinedCount}", color = c.heroInk, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 56.sp, lineHeight = 56.sp)
                                         Spacer(Modifier.width(8.dp))
-                                        Text("of ${app.testersNeeded} testers", color = c.heroMuted, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
+                                        Text("of ${app.testersNeeded} testers", color = c.heroMuted, fontSize = 17.sp, modifier = Modifier.padding(bottom = 8.dp))
                                         Spacer(Modifier.weight(1f))
                                         Text("Day ${app.qualifiedDays} / 14", color = c.heroAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
                                     }
@@ -226,18 +262,114 @@ fun HomeScreen(
                                         trailingIcon = AtcIcons.Arrow
                                     )
                                 }
+                            } else {
+                                val canAddNow = d.canListApp
+                                    ?: (d.activeTestsCount >= 1 || d.karma >= 1 || d.todayCheckins.isNotEmpty())
+                                Column(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.heroBg).padding(20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text(
+                                        if (canAddNow) "Ready to list your app" else "Test 1 app to unlock your queue",
+                                        color = c.heroInk,
+                                        fontFamily = Bricolage,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 22.sp
+                                    )
+                                    Text(
+                                        if (canAddNow) "Add your closed-testing app and watch real testers & daily check-ins live."
+                                        else "Pick any app below or in Discover to join a 14-day test, then list your own app for 12+ testers.",
+                                        color = c.heroMuted,
+                                        fontSize = 13.sp,
+                                        lineHeight = 19.sp
+                                    )
+                                    PillButton(
+                                        text = if (canAddNow) "Add your app" else "Browse Discover",
+                                        onClick = if (canAddNow) onNavigateToAddApp else onNavigateToDiscover,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        height = 48.dp,
+                                        container = if (c.isDark) c.heroInk else c.accent,
+                                        content = if (c.isDark) c.accent else c.onAccent,
+                                        trailingIcon = AtcIcons.Arrow
+                                    )
+                                }
+                            }
+
+                            // Contextual Swap alert banner when user has pending or active swaps
+                            if (d.pendingSwapsCount > 0 || d.activeSwapsCount > 0) {
+                                AtcCard(
+                                    onClick = onNavigateToSwapHub,
+                                    modifier = Modifier.testTag("home_swap_card")
+                                ) {
+                                    Row(
+                                        Modifier
+                                            .background(if (d.pendingSwapsCount > 0) Lime.copy(alpha = if (c.isDark) 0.14f else 0.28f) else Color.Transparent)
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            Modifier.size(40.dp).clip(CircleShape).background(Lime),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            AtcIcon(AtcIcons.Swap, Color(0xFF121212), 20.dp)
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                if (d.pendingSwapsCount > 0) "Swap request waiting" else "Active 1-to-1 Swaps",
+                                                color = c.ink,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 15.sp
+                                            )
+                                            Text(
+                                                text = if (d.pendingSwapsCount > 0) {
+                                                    "${d.pendingSwapsCount} pending request · Accept to pair & earn +3 Karma"
+                                                } else {
+                                                    "${d.activeSwapsCount} active swap · Open Swap tab to track"
+                                                },
+                                                color = if (d.pendingSwapsCount > 0) (if (c.isDark) Lime else Color(0xFF15803D)) else c.muted,
+                                                fontWeight = if (d.pendingSwapsCount > 0) FontWeight.SemiBold else FontWeight.Normal,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(Modifier.width(8.dp))
+                                        AtcIcon(AtcIcons.Chevron, c.ink, 20.dp)
+                                    }
+                                }
                             }
 
                             // Today's check-ins
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 val done = d.todayCheckins.count { it.checkedInToday }
-                                SectionHeader("Today's check-ins", "$done of ${d.todayCheckins.size} done")
+                                val totalCheckins = d.todayCheckins.size
+                                SectionHeader(
+                                    "Today's check-ins",
+                                    if (totalCheckins > 0) "$done / $totalCheckins done" else null
+                                )
+                                if (totalCheckins > 0) {
+                                    ThinBar(done / totalCheckins.toFloat())
+                                }
                                 if (d.todayCheckins.isEmpty()) {
                                     AtcCard(onClick = onNavigateToDiscover) {
-                                        Text(
-                                            "You are not testing any app yet. Tap to browse Discover and start your 14-day run.",
-                                            color = c.muted, fontSize = 14.sp, modifier = Modifier.padding(16.dp)
-                                        )
+                                        Row(
+                                            Modifier.padding(16.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Box(
+                                                Modifier.size(40.dp).clip(CircleShape).background(c.surfaceAlt),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                AtcIcon(AtcIcons.Compass, c.ink, 20.dp)
+                                            }
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text("No active tests yet", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                                Text("Browse Discover to join an app and start your 14-day streak.", color = c.muted, fontSize = 13.sp, lineHeight = 18.sp)
+                                            }
+                                            AtcIcon(AtcIcons.Chevron, c.muted, 20.dp)
+                                        }
                                     }
                                 } else AtcCard {
                                     d.todayCheckins.forEachIndexed { i, ci ->
@@ -257,11 +389,11 @@ fun HomeScreen(
                                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(ci.title, color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 Text(
-                                                    "Day ${ci.daysDone}/${ci.requiredDays} · Streak ${ci.streak}d",
-                                                    color = c.muted, fontSize = 13.sp
+                                                    "Day ${ci.daysDone}/${ci.requiredDays} · ${ci.streak}d streak",
+                                                    color = c.muted, fontSize = 12.sp
                                                 )
                                                 Text(
-                                                    text = if (isInstalled) "Installed ✓" else "Not installed yet",
+                                                    text = if (isInstalled) "Installed ✓" else "Install required",
                                                     color = if (isInstalled) (if (c.isDark) Lime else Color(0xFF1B5E20)) else c.danger,
                                                     fontWeight = FontWeight.SemiBold,
                                                     fontSize = 12.sp
@@ -271,7 +403,7 @@ fun HomeScreen(
                                             Box(
                                                 Modifier
                                                     .heightIn(min = 48.dp)
-                                                    .widthIn(min = 98.dp)
+                                                    .widthIn(min = 96.dp)
                                                     .clip(CircleShape)
                                                     .background(
                                                         when {
@@ -306,7 +438,7 @@ fun HomeScreen(
                                             ) {
                                                 Text(
                                                     text = when {
-                                                        isDone -> "Done today"
+                                                        isDone -> "Done ✓"
                                                         busy -> "…"
                                                         !isInstalled -> "Install"
                                                         else -> "Check in"
@@ -316,7 +448,7 @@ fun HomeScreen(
                                                         !isInstalled -> c.ink
                                                         else -> c.accent
                                                     },
-                                                    fontWeight = FontWeight.Bold, fontSize = 14.sp
+                                                    fontWeight = FontWeight.Bold, fontSize = 13.sp
                                                 )
                                             }
                                         }
@@ -334,19 +466,19 @@ fun HomeScreen(
                                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                             AppIcon(n.iconUrl, n.title, 48.dp)
                                             Spacer(Modifier.width(12.dp))
-                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Text(n.title, color = c.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                                    if (n.ownerActiveToday) {
-                                                        Box(Modifier.clip(CircleShape).background(Lime.copy(alpha = 0.25f)).padding(horizontal = 7.dp, vertical = 2.dp)) {
-                                                            Text("Active", color = if (c.isDark) Lime else Color(0xFF121212), fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                                                        }
-                                                    }
-                                                }
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                Text(n.title, color = c.ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 Text(
                                                     "@${n.ownerName} · $joined/$target slots · ${n.spotsLeft} left",
                                                     color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                                                 )
+                                                if (n.ownerIsOnline || n.ownerActiveToday || !n.ownerLastSeenAt.isNullOrBlank()) {
+                                                    OnlineStatusBadge(
+                                                        isOnline = n.ownerIsOnline,
+                                                        lastSeenAt = n.ownerLastSeenAt,
+                                                        activeToday = n.ownerActiveToday
+                                                    )
+                                                }
                                                 ThinBar(joined / target.toFloat())
                                             }
                                             Spacer(Modifier.width(8.dp))

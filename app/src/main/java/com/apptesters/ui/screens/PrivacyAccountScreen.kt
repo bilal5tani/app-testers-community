@@ -20,10 +20,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.apptesters.data.AppConfig
 import com.apptesters.data.AuthRepository
 import com.apptesters.data.SupabaseClientProvider
 import com.apptesters.data.repository.ProfileRepository
+import com.apptesters.domain.AppInstallVerifier
 import com.apptesters.domain.userMessage
 import io.github.jan.supabase.functions.functions
 import io.ktor.client.statement.bodyAsText
@@ -83,14 +86,12 @@ fun PrivacyAccountScreen(
     }
 
     val c = Atc.colors
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        AtcTopBar(onBack = onBack) {}
+    Column(Modifier.fillMaxSize().background(c.bg).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        AtcTopBar(onBack = onBack, title = "Privacy & account")
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+            Modifier.weight(1f).fillMaxWidth().widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            Text("Privacy & account", color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, modifier = Modifier.padding(start = 4.dp))
-
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 GroupLabel("Visibility")
                 AtcCard {
@@ -115,7 +116,7 @@ fun PrivacyAccountScreen(
                 GroupLabel("Your data")
                 AtcCard {
                     Column(
-                        Modifier.fillMaxWidth().clickable(enabled = !isLoading) {
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = !isLoading) {
                             coroutineScope.launch {
                                 isLoading = true
                                 statusMessage = null
@@ -136,17 +137,49 @@ fun PrivacyAccountScreen(
                                 isLoading = false
                             }
                         }.padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("download_my_data_row")
                     ) {
                         Text("Download my data", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text("Get a copy of your profile and history", color = c.muted, fontSize = 13.sp)
+                    }
+                    HorizontalDivider(color = c.divider)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable { AppInstallVerifier.openExternalUrl(context, AppConfig.REQUEST_DATA_URL) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("request_data_link_row"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Request data online", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Submit a data request form on our website", color = c.muted, fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        AtcIcon(AtcIcons.ExternalLink, c.muted, 18.dp)
                     }
                 }
                 Text("Your Play account email is only shared with a developer after you join their test.", color = c.muted, fontSize = 13.sp, lineHeight = 18.sp)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GroupLabel("Legal")
+                AtcCard {
+                    NavRow(
+                        icon = AtcIcons.ShieldCheck,
+                        label = "Privacy Policy",
+                        sub = "View full policy and data practices",
+                        onClick = { AppInstallVerifier.openExternalUrl(context, AppConfig.PRIVACY_POLICY_URL) },
+                        modifier = Modifier.testTag("privacy_policy_link_row"),
+                        trailingIcon = AtcIcons.ExternalLink
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 GroupLabel("Session")
-                PillButton("Sign out", { signOutNow() }, Modifier.fillMaxWidth(), 50.dp, outlined = true, content = c.ink, enabled = !isLoading)
+                PillButton("Sign out", { signOutNow() }, Modifier.fillMaxWidth().testTag("privacy_sign_out_button"), 50.dp, outlined = true, content = c.ink, enabled = !isLoading)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -157,7 +190,16 @@ fun PrivacyAccountScreen(
                             "Deleting your account removes your profile, apps and testing history. Apps in an active test lose your check-ins.",
                             color = c.muted, fontSize = 14.sp, lineHeight = 20.sp
                         )
-                        PillButton("Delete account", { confirmDelete = true }, Modifier.fillMaxWidth(), 50.dp, outlined = true, content = c.danger, enabled = !isLoading)
+                        PillButton("Delete account", { confirmDelete = true }, Modifier.fillMaxWidth().testTag("delete_account_button"), 50.dp, outlined = true, content = c.danger, enabled = !isLoading)
+                        PillButton(
+                            "Account deletion info & web form",
+                            { AppInstallVerifier.openExternalUrl(context, AppConfig.ACCOUNT_DELETION_URL) },
+                            Modifier.fillMaxWidth().testTag("account_deletion_link_button"),
+                            48.dp,
+                            outlined = true,
+                            content = c.ink,
+                            trailingIcon = AtcIcons.ExternalLink
+                        )
                     }
                 }
             }

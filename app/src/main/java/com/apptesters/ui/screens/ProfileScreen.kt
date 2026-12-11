@@ -85,20 +85,30 @@ fun ProfileScreen(
                             .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(Modifier.fillMaxWidth().widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                        Column(Modifier.fillMaxWidth().widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                             // Header
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (!p.avatarUrl.isNullOrBlank()) coil.compose.AsyncImage(
-                                    p.avatarUrl, p.displayName, Modifier.size(76.dp).clip(CircleShape),
+                                    p.avatarUrl, p.displayName, Modifier.size(72.dp).clip(CircleShape),
                                     contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                ) else InitialsCircle(p.displayName, 76.dp)
-                                Spacer(Modifier.width(16.dp))
+                                ) else InitialsCircle(p.displayName, 72.dp)
+                                Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(p.displayName, color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 30.sp, maxLines = 1)
+                                    Text(
+                                        p.displayName, color = c.ink, fontFamily = Bricolage,
+                                        fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 28.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    )
                                     Text("@${p.username ?: ""} · Karma ${p.karma}", color = c.muted, fontSize = 14.sp)
-                                    if (!p.bio.isNullOrBlank()) Text(p.bio, color = c.muted, fontSize = 14.sp, maxLines = 2)
+                                    if (!p.bio.isNullOrBlank()) {
+                                        Text(p.bio, color = c.muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
                                 }
-                                CircleIconButton(AtcIcons.Sliders, onNavigateToSettings)
+                                CircleIconButton(
+                                    icon = AtcIcons.Sliders,
+                                    onClick = onNavigateToSettings,
+                                    contentDescription = "Settings"
+                                )
                             }
                             PillButton("Edit profile", onNavigateToEditProfile, Modifier.fillMaxWidth(), 48.dp, outlined = true, content = c.ink)
 
@@ -131,8 +141,8 @@ fun ProfileScreen(
                             }
 
                             // My apps
-                            if (d.myApps.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SectionHeader("My apps")
+                            if (d.myApps.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SectionHeader("My apps", "${d.myApps.size}")
                                 AtcCard {
                                     d.myApps.forEachIndexed { i, app ->
                                         if (i > 0) HorizontalDivider(color = c.divider)
@@ -140,7 +150,7 @@ fun ProfileScreen(
                                             AppIcon(app.iconUrl, app.title, 44.dp)
                                             Spacer(Modifier.width(12.dp))
                                             Column(Modifier.weight(1f)) {
-                                                Text(app.title, color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                                                Text(app.title, color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 Text("${app.status.replaceFirstChar { it.uppercase() }} · Day ${app.qualifiedDays} of 14", color = c.muted, fontSize = 13.sp)
                                             }
                                             AtcIcon(AtcIcons.Chevron, c.muted, 20.dp)
@@ -150,8 +160,8 @@ fun ProfileScreen(
                             }
 
                             // Testing setup
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SectionHeader("Testing setup")
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SectionHeader("Testing setup", "Edit", onNavigateToEditProfile)
                                 AtcCard {
                                     listOf(
                                         "Play account email" to d.private?.playEmail,
@@ -162,24 +172,25 @@ fun ProfileScreen(
                                         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text(label, color = c.muted, fontSize = 14.sp)
                                             Spacer(Modifier.width(12.dp))
-                                            Text(value?.ifBlank { null } ?: "Not set", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.End, maxLines = 1)
+                                            Text(value?.ifBlank { null } ?: "Not set", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
-                                Text("Developers use your Play account email to add you to their test group. It's only shared when you join a test.", color = c.muted, fontSize = 13.sp, lineHeight = 18.sp)
                             }
 
-                            // Common Community Google Group
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            // Common Community Google Group (compact once joined)
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 SectionHeader("Community Google Group", if (isGroupJoined) "Joined ✓" else "Action needed")
                                 AtcCard {
                                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text(
-                                            "Join once to install community apps, or copy this email to paste in Play Console → Closed testing → Google Groups:",
-                                            color = c.muted,
-                                            fontSize = 13.sp,
-                                            lineHeight = 18.sp
-                                        )
+                                        if (!isGroupJoined) {
+                                            Text(
+                                                "Join once to install community apps, or copy this email to paste in Play Console → Closed testing → Google Groups:",
+                                                color = c.muted,
+                                                fontSize = 13.sp,
+                                                lineHeight = 18.sp
+                                            )
+                                        }
                                         Text(
                                             groupConfig.groupEmail,
                                             color = c.ink,
@@ -191,15 +202,15 @@ fun ProfileScreen(
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             PillButton(
                                                 text = "Open group",
-                                                height = 42.dp,
-                                                container = Lime,
-                                                content = Color(0xFF121212),
+                                                height = 44.dp,
+                                                container = if (isGroupJoined) c.surfaceAlt else Lime,
+                                                content = if (isGroupJoined) c.ink else Color(0xFF121212),
                                                 modifier = Modifier.weight(1f).testTag("profile_open_community_group"),
                                                 onClick = { AppInstallVerifier.openExternalUrl(context, groupConfig.groupUrl) }
                                             )
                                             PillButton(
                                                 text = if (copiedGroupEmail) "Copied ✓" else "Copy email",
-                                                height = 42.dp,
+                                                height = 44.dp,
                                                 outlined = true,
                                                 content = c.ink,
                                                 modifier = Modifier.weight(1f).testTag("profile_copy_community_email"),
@@ -212,7 +223,7 @@ fun ProfileScreen(
                                         if (!isGroupJoined) {
                                             PillButton(
                                                 text = "I've joined this group",
-                                                height = 42.dp,
+                                                height = 44.dp,
                                                 outlined = true,
                                                 content = c.ink,
                                                 modifier = Modifier.fillMaxWidth().testTag("profile_mark_group_joined"),
@@ -229,8 +240,8 @@ fun ProfileScreen(
                             }
 
                             // History
-                            if (d.history.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                SectionHeader("Recently tested")
+                            if (d.history.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SectionHeader("Recently tested", "${d.history.size}")
                                 AtcCard {
                                     d.history.forEachIndexed { i, h ->
                                         if (i > 0) HorizontalDivider(color = c.divider)
@@ -239,7 +250,7 @@ fun ProfileScreen(
                                             AppIcon(h.iconUrl, h.title, 44.dp)
                                             Spacer(Modifier.width(12.dp))
                                             Column(Modifier.weight(1f)) {
-                                                Text(h.title, color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
+                                                Text(h.title, color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 Text("${h.daysDone} of 14 days", color = c.muted, fontSize = 13.sp)
                                             }
                                             Text(

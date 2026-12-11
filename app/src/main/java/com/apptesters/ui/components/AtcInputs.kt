@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apptesters.ui.theme.Atc
+import com.apptesters.ui.theme.Bricolage
 import com.apptesters.ui.theme.DmSans
 
 /** Pill search field (Discover). */
@@ -88,18 +89,39 @@ fun TagPill(text: String) {
 @Composable
 fun AtcTopBar(onBack: (() -> Unit)?, title: String? = null, trailing: @Composable RowScope.() -> Unit = {}) {
     val c = Atc.colors
-    Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (onBack != null) {
-            Box(Modifier.size(48.dp).clip(CircleShape).clickable { onBack() }, contentAlignment = Alignment.Center) {
-                AtcIcon(AtcIcons.Back, c.ink, 24.dp)
+    Box(Modifier.fillMaxWidth().statusBarsPadding(), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .widthIn(max = 640.dp)
+                .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onBack != null) {
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable { onBack() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    AtcIcon(AtcIcons.Back, c.ink, 24.dp, contentDescription = "Back")
+                }
+            } else {
+                Spacer(Modifier.width(8.dp))
             }
-        } else Spacer(Modifier.width(8.dp))
-        if (title != null) Text(title, color = c.ink, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 4.dp))
-        Spacer(Modifier.weight(1f))
-        trailing()
+            if (title != null) {
+                Text(
+                    text = title,
+                    color = c.ink,
+                    fontFamily = Bricolage,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 20.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 4.dp).weight(1f, fill = false)
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            trailing()
+        }
     }
 }
 

@@ -23,4 +23,13 @@ object AppConfig {
     /** Common Google Group email to paste into Play Console > Closed testing > Google Groups. */
     val COMMUNITY_GROUP_EMAIL: String
         get() = BuildConfig.COMMUNITY_GROUP_EMAIL.ifBlank { DEFAULT_COMMUNITY_GROUP_EMAIL }
+
+    const val PRIVACY_POLICY_URL: String =
+        "https://sites.google.com/view/apptesters-privacy-policy/home"
+
+    const val ACCOUNT_DELETION_URL: String =
+        "https://sites.google.com/view/apptesters-privacy-policy/account-deleteion"
+
+    const val REQUEST_DATA_URL: String =
+        "https://sites.google.com/view/apptesters-privacy-policy/request-data"
 }

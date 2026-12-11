@@ -56,7 +56,8 @@ private val EDIT_CATEGORIES = listOf("tools", "games", "education", "lifestyle",
 fun AppDetailScreen(
     appId: String,
     onBack: () -> Unit = {},
-    onNavigateToLiveProgress: (String) -> Unit = {}
+    onNavigateToLiveProgress: (String) -> Unit = {},
+    onNavigateToSwap: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -391,14 +392,12 @@ fun AppDetailScreen(
                                     Spacer(Modifier.width(16.dp))
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(app.title, color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 30.sp)
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text("by ${d.owner.displayName} · ${app.category.replaceFirstChar { it.uppercase() }}", color = c.muted, fontSize = 14.sp)
-                                            if (d.owner.activeToday) {
-                                                Box(Modifier.clip(CircleShape).background(Lime.copy(alpha = 0.25f)).padding(horizontal = 7.dp, vertical = 2.dp)) {
-                                                    Text("Active today", color = if (c.isDark) Lime else Color(0xFF121212), fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                                                }
-                                            }
-                                        }
+                                        Text("by ${d.owner.displayName} · ${app.category.replaceFirstChar { it.uppercase() }}", color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        OnlineStatusBadge(
+                                            isOnline = d.owner.isOnline,
+                                            lastSeenAt = d.owner.lastSeenAt,
+                                            activeToday = d.owner.activeToday
+                                        )
                                         Text(app.packageName, color = c.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
@@ -655,6 +654,7 @@ fun AppDetailScreen(
                     }
 
                     // Sticky CTA
+                    HorizontalDivider(color = c.navBorder, modifier = Modifier.fillMaxWidth())
                     Column(
                         Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding()
                             .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
@@ -664,7 +664,6 @@ fun AppDetailScreen(
                             Modifier.fillMaxWidth().widthIn(max = 640.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            HorizontalDivider(color = c.navBorder, modifier = Modifier.offset(y = (-12).dp).fillMaxWidth())
                             val ctaBg = if (c.isDark) c.accent else c.ink
                             val ctaFg = if (c.isDark) c.onAccent else c.accent
                             when {
@@ -727,6 +726,17 @@ fun AppDetailScreen(
                                         Modifier.fillMaxWidth().testTag("start_testing_button"), 54.dp, ctaBg, ctaFg,
                                         enabled = !busy && app.spotsLeft > 0 && app.status != "completed" && app.status != "paused"
                                     )
+                                    if (app.spotsLeft > 0 && app.status != "completed" && app.status != "paused") {
+                                        PillButton(
+                                            text = "Or request 1-to-1 Swap Test (+3 Karma)",
+                                            onClick = { onNavigateToSwap(app.id) },
+                                            modifier = Modifier.fillMaxWidth().testTag("detail_request_swap_button"),
+                                            height = 48.dp,
+                                            outlined = true,
+                                            content = c.ink,
+                                            leadingIcon = AtcIcons.Swap
+                                        )
+                                    }
                                     Text("Free. Starts your Day 1 of ${app.requiredDays} session right away.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                                 }
                             }

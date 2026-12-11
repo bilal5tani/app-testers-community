@@ -18,8 +18,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.apptesters.data.AppConfig
 import com.apptesters.data.AuthRepository
 import com.apptesters.data.repository.ProfileRepository
+import com.apptesters.domain.AppInstallVerifier
 import com.apptesters.ui.components.*
 import com.apptesters.ui.theme.Atc
 import com.apptesters.ui.theme.Bricolage
@@ -62,14 +64,12 @@ fun SettingsScreen(
         )
     }
 
-    Column(Modifier.fillMaxSize().background(c.bg), horizontalAlignment = Alignment.CenterHorizontally) {
-        AtcTopBar(onBack = onBack, title = null) {}
+    Column(Modifier.fillMaxSize().background(c.bg).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        AtcTopBar(onBack = onBack, title = "Settings")
         Column(
-            Modifier.weight(1f).fillMaxWidth().widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
+            Modifier.weight(1f).fillMaxWidth().widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            Text("Settings", color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, modifier = Modifier.padding(start = 4.dp))
-
             AtcCard(onClick = onNavigateToEditProfile) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     InitialsCircle(name.ifBlank { "?" }, 56.dp)
@@ -98,6 +98,19 @@ fun SettingsScreen(
                     NavRow(AtcIcons.Bell, "Notifications", "Reminders and alerts", onNavigateToNotificationSettings)
                     HorizontalDivider(color = c.divider)
                     NavRow(AtcIcons.Sun, "Appearance", "Theme and language", onNavigateToAppearance)
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GroupLabel("Legal")
+                AtcCard {
+                    NavRow(
+                        icon = AtcIcons.ShieldCheck,
+                        label = "Privacy Policy",
+                        sub = "How we handle and protect your data",
+                        onClick = { AppInstallVerifier.openExternalUrl(context, AppConfig.PRIVACY_POLICY_URL) },
+                        modifier = Modifier.testTag("settings_privacy_policy_row"),
+                        trailingIcon = AtcIcons.ExternalLink
+                    )
                 }
             }
 

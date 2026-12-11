@@ -37,14 +37,12 @@ fun AppearanceScreen(onBack: () -> Unit = {}) {
     val theme by repo.themeFlow.collectAsState(initial = "system")
     val lang by repo.languageFlow.collectAsState(initial = "en")
 
-    Column(Modifier.fillMaxSize().background(c.bg)) {
-        AtcTopBar(onBack = onBack) {}
+    Column(Modifier.fillMaxSize().background(c.bg).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        AtcTopBar(onBack = onBack, title = "Appearance")
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(26.dp)
+            Modifier.weight(1f).fillMaxWidth().widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            Text("Appearance", color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, modifier = Modifier.padding(start = 4.dp))
-
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 GroupLabel("Theme")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

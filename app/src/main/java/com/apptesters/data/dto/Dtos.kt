@@ -32,6 +32,8 @@ data class HomeResponseDto(
     @SerialName("active_tests_count") val activeTestsCount: Int = 0,
     val karma: Int = 0,
     @SerialName("can_list_app") val canListApp: Boolean? = null,
+    @SerialName("pending_swaps_count") val pendingSwapsCount: Int = 0,
+    @SerialName("active_swaps_count") val activeSwapsCount: Int = 0,
     @SerialName("my_apps") val myApps: List<HomeSummaryAppDto> = emptyList(),
     @SerialName("today") val todayCheckins: List<TodayCheckInDto> = emptyList(),
     @SerialName("needs_testers") val needsTesters: List<NeedsTesterAppDto> = emptyList(),
@@ -81,7 +83,9 @@ data class NeedsTesterAppDto(
     @SerialName("opted_in") val joinedCount: Int = 0,
     @SerialName("owner_name") val ownerName: String,
     @SerialName("owner_karma") val ownerKarma: Int = 0,
-    @SerialName("owner_active_today") val ownerActiveToday: Boolean = false
+    @SerialName("owner_active_today") val ownerActiveToday: Boolean = false,
+    @SerialName("owner_is_online") val ownerIsOnline: Boolean = false,
+    @SerialName("owner_last_seen_at") val ownerLastSeenAt: String? = null
 )
 
 // ---------------------------------------------------------------- rpc_discover
@@ -102,6 +106,8 @@ data class DiscoverAppDto(
     @SerialName("owner_avatar") val ownerAvatar: String? = null,
     @SerialName("owner_karma") val ownerKarma: Int = 0,
     @SerialName("owner_active_today") val ownerActiveToday: Boolean = false,
+    @SerialName("owner_is_online") val ownerIsOnline: Boolean = false,
+    @SerialName("owner_last_seen_at") val ownerLastSeenAt: String? = null,
     @SerialName("listed_at") val createdAt: String = "",
     /** null = not enrolled; otherwise joined / dropped / completed / removed */
     @SerialName("my_status") val myStatus: String? = null
@@ -146,7 +152,9 @@ data class OwnerInfoDto(
     val username: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
     val karma: Int = 0,
-    @SerialName("active_today") val activeToday: Boolean = false
+    @SerialName("active_today") val activeToday: Boolean = false,
+    @SerialName("is_online") val isOnline: Boolean = false,
+    @SerialName("last_seen_at") val lastSeenAt: String? = null
 )
 
 @Serializable
@@ -335,6 +343,7 @@ data class NotificationPrefsDto(
 data class LeaderboardResponseDto(
     val filter: String = "all",
     @SerialName("total_testers") val totalTesters: Int = 0,
+    @SerialName("has_more") val hasMore: Boolean? = null,
     val me: LeaderboardEntryDto? = null,
     val entries: List<LeaderboardEntryDto> = emptyList(),
     @SerialName("test_back_recommendations") val testBackRecommendations: List<TestBackAppDto> = emptyList()
@@ -356,6 +365,8 @@ data class LeaderboardEntryDto(
     @SerialName("total_check_ins") val totalCheckIns: Int = 0,
     @SerialName("test_backs") val testBacks: Int = 0,
     @SerialName("active_today") val activeToday: Boolean = false,
+    @SerialName("is_online") val isOnline: Boolean = false,
+    @SerialName("last_seen_at") val lastSeenAt: String? = null,
     val tier: String = "Starter",
     @SerialName("is_me") val isMe: Boolean = false,
     @SerialName("points_to_next_rank") val pointsToNextRank: Int = 0
@@ -383,3 +394,84 @@ data class CommunityGroupConfigDto(
     @SerialName("group_email") val groupEmail: String,
     @SerialName("joined_community_group") val joinedCommunityGroup: Boolean = false
 )
+
+// ---------------------------------------------------------------- rpc_get_swap_hub
+@Serializable
+data class SwapHubResponseDto(
+    @SerialName("my_karma") val myKarma: Int = 0,
+    @SerialName("required_days") val requiredDays: Int = 14,
+    @SerialName("completed_swaps_count") val completedSwapsCount: Int = 0,
+    @SerialName("candidates_has_more") val candidatesHasMore: Boolean? = null,
+    @SerialName("my_apps") val myApps: List<SwapMyAppDto> = emptyList(),
+    val candidates: List<SwapCandidateDto> = emptyList(),
+    val incoming: List<SwapRequestItemDto> = emptyList(),
+    val outgoing: List<SwapRequestItemDto> = emptyList(),
+    val active: List<SwapRequestItemDto> = emptyList(),
+    val completed: List<SwapRequestItemDto> = emptyList()
+)
+
+@Serializable
+data class SwapMyAppDto(
+    val id: String,
+    val name: String,
+    @SerialName("icon_url") val iconUrl: String? = null,
+    val status: String = "recruiting",
+    @SerialName("testers_needed") val testersNeeded: Int = 12,
+    @SerialName("spots_left") val spotsLeft: Int = 0,
+    @SerialName("joined_count") val joinedCount: Int = 0
+)
+
+@Serializable
+data class SwapCandidateDto(
+    @SerialName("app_id") val appId: String,
+    @SerialName("app_name") val appName: String,
+    @SerialName("icon_url") val iconUrl: String? = null,
+    val category: String = "other",
+    val status: String = "recruiting",
+    @SerialName("testers_needed") val testersNeeded: Int = 12,
+    @SerialName("spots_left") val spotsLeft: Int = 0,
+    @SerialName("joined_count") val joinedCount: Int = 0,
+    @SerialName("owner_id") val ownerId: String,
+    @SerialName("owner_name") val ownerName: String,
+    @SerialName("owner_username") val ownerUsername: String? = null,
+    @SerialName("owner_avatar") val ownerAvatar: String? = null,
+    @SerialName("owner_karma") val ownerKarma: Int = 0,
+    @SerialName("is_online") val isOnline: Boolean = false,
+    @SerialName("last_seen_at") val lastSeenAt: String? = null,
+    @SerialName("active_today") val activeToday: Boolean = false,
+    @SerialName("owner_testing_mine") val ownerTestingMine: Boolean = false
+)
+
+@Serializable
+data class SwapRequestItemDto(
+    val id: String,
+    val status: String,
+    val note: String? = null,
+    @SerialName("karma_reward") val karmaReward: Int = 3,
+    @SerialName("karma_awarded") val karmaAwarded: Boolean = false,
+    @SerialName("created_at") val createdAt: String? = null,
+    @SerialName("accepted_at") val acceptedAt: String? = null,
+    @SerialName("completed_at") val completedAt: String? = null,
+    @SerialName("required_days") val requiredDays: Int = 14,
+    @SerialName("partner_id") val partnerId: String,
+    @SerialName("partner_name") val partnerName: String,
+    @SerialName("partner_username") val partnerUsername: String? = null,
+    @SerialName("partner_avatar") val partnerAvatar: String? = null,
+    @SerialName("partner_karma") val partnerKarma: Int = 0,
+    @SerialName("partner_is_online") val partnerIsOnline: Boolean = false,
+    @SerialName("partner_last_seen_at") val partnerLastSeenAt: String? = null,
+    @SerialName("my_app_id") val myAppId: String,
+    @SerialName("my_app_name") val myAppName: String,
+    @SerialName("my_app_icon") val myAppIcon: String? = null,
+    @SerialName("partner_app_id") val partnerAppId: String,
+    @SerialName("partner_app_name") val partnerAppName: String,
+    @SerialName("partner_app_icon") val partnerAppIcon: String? = null,
+    @SerialName("partner_app_pkg") val partnerAppPkg: String = "",
+    @SerialName("my_days_done") val myDaysDone: Int = 0,
+    @SerialName("my_installed") val myInstalled: Boolean = false,
+    @SerialName("my_checked_today") val myCheckedToday: Boolean = false,
+    @SerialName("partner_days_done") val partnerDaysDone: Int = 0,
+    @SerialName("partner_installed") val partnerInstalled: Boolean = false,
+    @SerialName("partner_checked_today") val partnerCheckedToday: Boolean = false
+)
+

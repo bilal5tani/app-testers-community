@@ -34,10 +34,12 @@ fun NotificationDetailScreen(
     notification: NotificationDto,
     onBack: () -> Unit = {},
     onOpenApp: (String) -> Unit = {},
-    onOpenProfile: (String) -> Unit = {}
+    onOpenProfile: (String) -> Unit = {},
+    onOpenSwaps: () -> Unit = {}
 ) {
     val c = Atc.colors
     val appId = routeAppId(notification.data)
+    val swapRoute = isSwapRoute(notification.data)
     // After the developer deletes an app there is nothing left to open.
     val testerId = Regex("\"tester_id\"\\s*:\\s*\"([^\"]+)\"").find(notification.data ?: "")?.groupValues?.get(1)
     val canOpen = appId != null && notification.event != "app_deleted"
@@ -47,10 +49,10 @@ fun NotificationDetailScreen(
         if (notification.readAt == null) InboxRepository().markRead(listOf(notification.id))
     }
 
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    Column(Modifier.fillMaxSize().background(c.bg).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         AtcTopBar(onBack = onBack, title = "Notification")
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+            Modifier.weight(1f).fillMaxWidth().widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Box(Modifier.size(56.dp).clip(CircleShape).background(tint), contentAlignment = Alignment.Center) {
@@ -70,18 +72,22 @@ fun NotificationDetailScreen(
                 Text("Open the app's Live progress to approve or decline.", color = c.muted, fontSize = 13.sp)
             }
         }
-        if (canOpen || testerId != null) {
+        if (canOpen || swapRoute || testerId != null) {
             Column(
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().widthIn(max = 640.dp).padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (testerId != null) {
                     PillButton("View tester profile", { onOpenProfile(testerId) }, Modifier.fillMaxWidth(), 54.dp, outlined = true, content = c.ink)
                 }
-                if (canOpen) {
+                if (swapRoute) {
                     val ctaBg = if (c.isDark) c.accent else c.ink
-                val ctaFg = if (c.isDark) c.onAccent else c.accent
-                PillButton("Open app", { onOpenApp(appId!!) }, Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg)
+                    val ctaFg = if (c.isDark) c.onAccent else c.accent
+                    PillButton("Open Swap Test", onOpenSwaps, Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg, leadingIcon = AtcIcons.Swap)
+                } else if (canOpen) {
+                    val ctaBg = if (c.isDark) c.accent else c.ink
+                    val ctaFg = if (c.isDark) c.onAccent else c.accent
+                    PillButton("Open app", { onOpenApp(appId!!) }, Modifier.fillMaxWidth(), 54.dp, ctaBg, ctaFg)
                 }
             }
         }

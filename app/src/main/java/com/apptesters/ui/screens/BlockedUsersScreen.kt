@@ -79,20 +79,24 @@ fun BlockedUsersScreen(onBack: () -> Unit = {}) {
     }
     LaunchedEffect(Unit) { load() }
 
-    Box(Modifier.fillMaxSize().background(c.bg)) {
-        Column(Modifier.fillMaxSize()) {
-            AtcTopBar(onBack = onBack, title = null) {}
+    Box(Modifier.fillMaxSize().background(c.bg).navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            AtcTopBar(onBack = onBack, title = "Blocked users")
             when {
                 loading -> LoadingBox(Modifier.weight(1f))
                 error != null -> ErrorBox(error!!, onRetry = { loading = true; scope.launch { load() } }, modifier = Modifier.weight(1f))
                 else -> Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+                    Modifier.weight(1f).fillMaxWidth().widthIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    Text("Blocked users", color = c.ink, fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, modifier = Modifier.padding(start = 4.dp))
                     Text("Blocked people cannot see your apps and you cannot see theirs. Unblock to make them visible again.", color = c.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 4.dp))
                     if (list.isEmpty()) {
-                        AtcCard { Text("You have not blocked anyone.", color = c.muted, fontSize = 14.sp, modifier = Modifier.padding(16.dp)) }
+                        EmptyBox(
+                            text = "You have not blocked anyone.",
+                            title = "No blocked users",
+                            icon = AtcIcons.ShieldCheck,
+                            modifier = Modifier.fillMaxWidth().padding(top = 48.dp)
+                        )
                     } else AtcCard {
                         list.forEachIndexed { i, u ->
                             if (i > 0) HorizontalDivider(color = c.divider)

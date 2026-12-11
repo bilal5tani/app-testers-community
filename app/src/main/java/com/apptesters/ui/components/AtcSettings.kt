@@ -56,11 +56,25 @@ fun ToggleRow(title: String, sub: String?, checked: Boolean, onChange: (Boolean)
     }
 }
 
-/** Settings list row with a round icon tile and chevron. */
+/** Settings list row with a round icon tile and trailing icon. */
 @Composable
-fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, sub: String, onClick: () -> Unit) {
+fun NavRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    sub: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailingIcon: androidx.compose.ui.graphics.vector.ImageVector = AtcIcons.Chevron,
+) {
     val c = Atc.colors
-    Row(Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(c.bg), contentAlignment = Alignment.Center) {
             AtcIcon(icon, c.ink, 20.dp)
         }
@@ -69,6 +83,6 @@ fun NavRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String,
             Text(label, color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Text(sub, color = c.muted, fontSize = 13.sp)
         }
-        AtcIcon(AtcIcons.Chevron, c.muted, 20.dp)
+        AtcIcon(trailingIcon, c.muted, 20.dp)
     }
 }

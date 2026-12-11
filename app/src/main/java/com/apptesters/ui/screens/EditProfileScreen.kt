@@ -88,11 +88,11 @@ fun EditProfileScreen(
         Modifier.fillMaxSize().background(c.bg).imePadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (firstRun) Box(Modifier.statusBarsPadding().height(12.dp)) else AtcTopBar(onBack = onBack) {}
+        if (firstRun) Box(Modifier.statusBarsPadding().height(12.dp)) else AtcTopBar(onBack = onBack, title = "Edit profile")
         Column(
             Modifier.weight(1f).fillMaxWidth().widthIn(max = 640.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             if (firstRun) {
@@ -101,13 +101,12 @@ fun EditProfileScreen(
                 ) {
                     Text("Step 1 of 2 · Your profile", color = c.onAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
+                Text(
+                    "Set up your profile", color = c.ink,
+                    fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp
+                )
+                Text("Choose a username and confirm your Play Store Gmail. Next, you'll join the shared Community Google Group.", color = c.muted, fontSize = 14.sp)
             }
-            Text(
-                if (firstRun) "Set up your profile" else "Edit profile", color = c.ink,
-                fontFamily = Bricolage, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp,
-                modifier = Modifier.padding(start = if (firstRun) 0.dp else 4.dp)
-            )
-            if (firstRun) Text("Choose a username and confirm your Play Store Gmail. Next, you'll join the shared Community Google Group.", color = c.muted, fontSize = 14.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 InitialsCircle(displayName.ifBlank { "?" }, 80.dp)
             }

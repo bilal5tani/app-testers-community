@@ -19,6 +19,15 @@ class InstallVerificationManager(
     private val homeRepo: HomeRepository = HomeRepository()
 ) {
 
+    companion object {
+        private const val SYNC_COOLDOWN_MS = 180_000L
+        private val lastAttemptCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Boolean, Long>>()
+
+        fun clearSyncCache() {
+            lastAttemptCache.clear()
+        }
+    }
+
     fun checkLocalInstall(context: Context, packageName: String): InstalledPackageInfo =
         AppInstallVerifier.verifyPackage(context, packageName)
 
@@ -33,29 +42,36 @@ class InstallVerificationManager(
         opened: Boolean = false
     ): Result<InstalledPackageInfo> {
         val info = AppInstallVerifier.verifyPackage(context, packageName)
+        lastAttemptCache[appId] = info.isInstalled to System.currentTimeMillis()
 
-        // Update dedicated `tester_status` table directly
-        val tableRes = testerStatusRepo.upsertTesterStatus(
-            appId = appId,
-            packageName = info.packageName,
-            isInstalled = info.isInstalled,
-            versionName = info.versionName,
-            versionCode = info.versionCode
-        )
-
-        // Also sync enrollment via RPC so `app_testers` and `tester_status` remain aligned
+        // Sync enrollment + tester_status via atomic RPC first
         val rpcRes = appsRepo.reportInstallStatus(
             appId = appId,
             installed = info.isInstalled,
             opened = opened
         )
 
-        return if (tableRes.isSuccess || rpcRes.isSuccess) {
+        // Update version metadata on `tester_status` if installed or RPC fallback needed
+        val tableRes = if (info.isInstalled || rpcRes.isFailure) {
+            testerStatusRepo.upsertTesterStatus(
+                appId = appId,
+                packageName = info.packageName,
+                isInstalled = info.isInstalled,
+                versionName = info.versionName,
+                versionCode = info.versionCode
+            )
+        } else {
+            Result.success(Unit)
+        }
+
+        return if (rpcRes.isSuccess) {
+            Result.success(info)
+        } else if (tableRes.isSuccess) {
             Result.success(info)
         } else {
             Result.failure(
-                tableRes.exceptionOrNull()
-                    ?: rpcRes.exceptionOrNull()
+                rpcRes.exceptionOrNull()
+                    ?: tableRes.exceptionOrNull()
                     ?: IllegalStateException("Could not update tester_status")
             )
         }
@@ -63,14 +79,19 @@ class InstallVerificationManager(
 
     /**
      * Two-way sync for all active enrolled apps: pushes both new installs (`Installed`)
-     * and uninstalls (`Not Installed`) whenever local state differs from server state.
-     * Returns true if at least one status synced successfully.
+     * and uninstalls (`Not Installed`) whenever local state differs from server state,
+     * guarded by a cooldown cache so a failed/unchanged row never causes a reload loop.
      */
     suspend fun syncAllActiveTests(context: Context, list: List<TodayCheckInDto>): Boolean {
+        val now = System.currentTimeMillis()
         var anySynced = false
         for (ci in list) {
             val pkgInfo = checkLocalInstall(context, ci.packageName)
             if (pkgInfo.isInstalled != ci.installedVerified) {
+                val cached = lastAttemptCache[ci.appId]
+                if (cached != null && cached.first == pkgInfo.isInstalled && (now - cached.second) < SYNC_COOLDOWN_MS) {
+                    continue
+                }
                 if (verifyAndSync(context, ci.appId, ci.packageName).isSuccess) {
                     anySynced = true
                 }

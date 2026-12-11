@@ -34,10 +34,8 @@ import com.apptesters.data.RealtimeFeeds
 import com.apptesters.data.dto.AppProgressResponseDto
 import com.apptesters.data.dto.ProgressTesterDto
 import com.apptesters.data.dto.TesterEmailDto
-import com.apptesters.data.dto.TesterStatusDto
 import com.apptesters.data.repository.ProgressRepository
 import com.apptesters.domain.AppInstallVerifier
-import com.apptesters.domain.InstallVerificationManager
 import com.apptesters.domain.userMessage
 import com.apptesters.ui.components.*
 import com.apptesters.ui.theme.Atc
@@ -66,7 +64,6 @@ fun LiveProgressScreen(
     val snackbar = remember { SnackbarHostState() }
     val clipboard = LocalClipboardManager.current
     var data by remember { mutableStateOf<AppProgressResponseDto?>(null) }
-    var statusMap by remember { mutableStateOf<Map<String, TesterStatusDto>>(emptyMap()) }
     var loading by remember { mutableStateOf(true) }
     var isRefreshing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -77,7 +74,6 @@ fun LiveProgressScreen(
     suspend fun refresh(isPull: Boolean = false) {
         if (isPull) isRefreshing = true
         val r = ProgressRepository().getAppProgress(appId)
-        InstallVerificationManager().fetchOwnerStatuses(appId).onSuccess { statusMap = it }
         r.onSuccess { data = it; error = null }
         r.onFailure {
             if (data == null) error = it.userMessage()
@@ -96,7 +92,12 @@ fun LiveProgressScreen(
     }
 
     LaunchedEffect(appId) {
-        runCatching { RealtimeFeeds.progressChanges(appId).collect { refresh() } }
+        runCatching {
+            RealtimeFeeds.progressChanges(appId).collect {
+                delay(500)
+                refresh()
+            }
+        }
     }
 
     emails?.let { list ->
@@ -164,7 +165,7 @@ fun LiveProgressScreen(
     val segOff = Color(0xFF3A3A36)
     val ink = if (c.isDark) Lime else Color(0xFF121212)
 
-    Box(Modifier.fillMaxSize().background(c.bg)) {
+    Box(Modifier.fillMaxSize().background(c.bg).navigationBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             AtcTopBar(onBack = onBack) {
                 Box(
@@ -248,15 +249,12 @@ fun LiveProgressScreen(
                             }
 
                             // Stats
-                            fun resolveInstalled(t: ProgressTesterDto): Boolean {
-                                val state = statusMap[t.testerId]?.installState ?: t.installState
-                                return when (state) {
-                                    "Installed" -> true
-                                    "Not Installed" -> false
-                                    else -> t.installedVerified
-                                }
+                            fun resolveInstalled(t: ProgressTesterDto): Boolean = when (t.installState) {
+                                "Installed" -> true
+                                "Not Installed" -> false
+                                else -> t.installedVerified
                             }
-                            val installedTotal = d.testers.count { resolveInstalled(it) }
+                            val installedTotal = d.installedCount ?: d.testers.count { resolveInstalled(it) }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 listOf(
                                     "${d.checkedInToday}" to "Checked today",
@@ -331,7 +329,7 @@ fun LiveProgressScreen(
                             // Testers
                             fun isTesterInstalled(t: ProgressTesterDto): Boolean = resolveInstalled(t)
 
-                            val visibleTesters = remember(d.testers, filter, statusMap) {
+                            val visibleTesters = remember(d.testers, filter) {
                                 when (filter) {
                                     TesterFilter.ALL -> d.testers
                                     TesterFilter.INSTALLED -> d.testers.filter { isTesterInstalled(it) }
@@ -361,11 +359,10 @@ fun LiveProgressScreen(
                                 } else AtcCard {
                                     visibleTesters.forEachIndexed { i, t ->
                                         if (i > 0) HorizontalDivider(color = c.divider)
-                                        val ts = statusMap[t.testerId]
-                                        val effectiveState = ts?.installState ?: t.installState
+                                        val effectiveState = t.installState
                                         val verifiedInstalled = isTesterInstalled(t)
                                         val wasPreviouslyInstalled = !verifiedInstalled && (t.installedAt != null || t.daysDone > 0)
-                                        val versionName = ts?.installedVersionName ?: t.installedVersionName
+                                        val versionName = t.installedVersionName
                                         val installLabel = when {
                                             verifiedInstalled && !versionName.isNullOrBlank() -> "Installed · v$versionName ✓"
                                             verifiedInstalled -> "Installed ✓"

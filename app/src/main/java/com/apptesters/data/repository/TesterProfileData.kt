@@ -24,7 +24,9 @@ data class TesterInfoDto(
     @SerialName("display_name") val displayName: String = "",
     val bio: String? = null,
     @SerialName("avatar_url") val avatarUrl: String? = null,
-    val karma: Int = 0
+    val karma: Int = 0,
+    @SerialName("is_online") val isOnline: Boolean = false,
+    @SerialName("last_seen_at") val lastSeenAt: String? = null
 )
 
 @Serializable

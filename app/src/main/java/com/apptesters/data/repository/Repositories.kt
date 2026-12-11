@@ -12,6 +12,7 @@ import com.apptesters.data.dto.LeaderboardResponseDto
 import com.apptesters.data.dto.NotificationDto
 import com.apptesters.data.dto.NotificationPrefsDto
 import com.apptesters.data.dto.ProfileResponseDto
+import com.apptesters.data.dto.SwapHubResponseDto
 import com.apptesters.data.dto.TesterEmailDto
 import com.apptesters.domain.AppError
 import io.github.jan.supabase.postgrest.postgrest
@@ -318,11 +319,16 @@ class SettingsRepository {
 }
 
 class LeaderboardRepository {
-    suspend fun getLeaderboard(filter: String = "all", limit: Int = 50): Result<LeaderboardResponseDto> = runCatching {
+    suspend fun getLeaderboard(
+        filter: String = "all",
+        limit: Int = 25,
+        offset: Int = 0
+    ): Result<LeaderboardResponseDto> = runCatching {
         guarded {
             postgrest.rpc("rpc_get_leaderboard", buildJsonObject {
                 put("p_filter", filter)
                 put("p_limit", limit)
+                put("p_offset", offset)
             }).decodeAs<LeaderboardResponseDto>()
         }
     }
@@ -348,3 +354,63 @@ class CommunityRepository {
         }
     }
 }
+
+class PresenceRepository {
+    companion object {
+        @Volatile
+        private var lastPingAtMs: Long = 0L
+        private const val MIN_PING_INTERVAL_MS = 60_000L
+    }
+
+    suspend fun ping(force: Boolean = false): Result<Unit> = runCatching {
+        val now = System.currentTimeMillis()
+        if (!force && (now - lastPingAtMs) < MIN_PING_INTERVAL_MS) return@runCatching
+        lastPingAtMs = now
+        guarded {
+            postgrest.rpc("rpc_ping_presence")
+            Unit
+        }
+    }
+}
+
+class SwapRepository {
+    suspend fun getSwapHub(
+        query: String? = null,
+        limit: Int = 20,
+        offset: Int = 0
+    ): Result<SwapHubResponseDto> = runCatching {
+        guarded {
+            postgrest.rpc("rpc_get_swap_hub", buildJsonObject {
+                put("p_q", query)
+                put("p_limit", limit)
+                put("p_offset", offset)
+            }).decodeAs<SwapHubResponseDto>()
+        }
+    }
+
+    suspend fun requestSwap(
+        requesterAppId: String,
+        targetAppId: String,
+        note: String? = null
+    ): Result<Unit> = runCatching {
+        guarded {
+            postgrest.rpc("rpc_request_swap", buildJsonObject {
+                put("p_requester_app_id", requesterAppId)
+                put("p_target_app_id", targetAppId)
+                put("p_note", note)
+            })
+            Unit
+        }
+    }
+
+    suspend fun respondSwap(swapId: String, action: String): Result<Unit> = runCatching {
+        guarded {
+            postgrest.rpc("rpc_respond_swap", buildJsonObject {
+                put("p_swap_id", swapId)
+                put("p_action", action)
+            })
+            Unit
+        }
+    }
+}
+
