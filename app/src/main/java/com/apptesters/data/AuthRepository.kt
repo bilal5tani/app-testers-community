@@ -119,7 +119,18 @@ class AuthRepository(private val context: Context) {
         runCatching {
             CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
         }
-        supabase.auth.signOut()
+        try {
+            supabase.auth.signOut()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(
+                "ATC_AUTH",
+                "Remote signOut failed, clearing local session: ${e.javaClass.simpleName}: ${e.message}",
+                e
+            )
+            supabase.auth.clearSession()
+        }
     }
 
     suspend fun registerDeviceToken(fcmToken: String) = runCatching {

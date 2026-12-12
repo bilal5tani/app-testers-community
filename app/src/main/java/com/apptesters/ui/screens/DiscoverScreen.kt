@@ -215,11 +215,11 @@ fun DiscoverScreen(
         ) {
             Column(
                 Modifier.fillMaxWidth().widthIn(max = 640.dp)
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+                    .padding(top = 12.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -256,8 +256,14 @@ fun DiscoverScreen(
                         }
                     }
                 }
-                SearchField(query, { query = it }, "Search apps or developers")
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                    SearchField(query, { query = it }, "Search apps or developers")
+                }
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     items(CATEGORIES) { (value, label) -> AtcChip(label, category == value) { category = value } }
                 }
             }
