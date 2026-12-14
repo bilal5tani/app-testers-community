@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.apptesters.data.AppConfig
 import com.apptesters.data.dto.ProfileResponseDto
 import com.apptesters.data.repository.CommunityRepository
 import com.apptesters.data.repository.PreferencesRepository
@@ -135,6 +136,35 @@ fun ProfileScreen(
                                     Column(Modifier.weight(1f)) {
                                         Text("Community leaderboard", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                         Text("Top testers, XP & reciprocity streaks", color = c.muted, fontSize = 13.sp)
+                                    }
+                                    AtcIcon(AtcIcons.Chevron, c.muted, 20.dp)
+                                }
+                            }
+
+                            AtcCard(
+                                onClick = {
+                                    shareText(
+                                        context,
+                                        "Join App Testers Community to get 12+ real testers for your 14-day Play Console closed test: ${AppConfig.APP_INVITE_URL}",
+                                        "Invite friends"
+                                    )
+                                },
+                                modifier = Modifier.testTag("profile_invite_friends_card")
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        Modifier.size(40.dp).clip(CircleShape).background(c.surfaceAlt),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        AtcIcon(AtcIcons.Share, c.ink, 20.dp)
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Invite friends", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                        Text("Share App Testers Community with other devs", color = c.muted, fontSize = 13.sp)
                                     }
                                     AtcIcon(AtcIcons.Chevron, c.muted, 20.dp)
                                 }

@@ -57,6 +57,8 @@ fun AddAppScreen(
     var customGroupUrl by remember { mutableStateOf("") }
     var copiedCommunityEmail by remember { mutableStateOf(false) }
     var description by remember { mutableStateOf("") }
+    var testInstructions by remember { mutableStateOf("") }
+    var testLoginHint by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("tools") }
     var testersNeeded by remember { mutableIntStateOf(12) }
     var loading by remember { mutableStateOf(false) }
@@ -77,11 +79,15 @@ fun AddAppScreen(
     val pkgOk = pkg.isEmpty() || PACKAGE_REGEX.matches(pkg)
     val optOk = optIn.isEmpty() || optIn.startsWith("https://play.google.com/")
     val groupOk = if (useCommunityGroup) true else (group.isEmpty() || group.startsWith("https://groups.google.com/"))
+    val instrOk = testInstructions.trim().length <= 500
+    val loginHintOk = testLoginHint.trim().length <= 200
     val missing = buildList {
         if (title.isBlank()) add("App name")
         if (pkg.isEmpty() || !pkgOk) add("valid package name")
         if (optIn.isEmpty() || !optOk) add("Play Store opt-in link")
         if (group.isEmpty() || !groupOk) add("Google Group link")
+        if (!instrOk) add("shorter test instructions (<=500)")
+        if (!loginHintOk) add("shorter test login hint (<=200)")
     }
     val canSubmit = !loading && missing.isEmpty()
 
@@ -281,6 +287,30 @@ fun AddAppScreen(
                         AtcTextField(
                             "What should testers look at?", description, { description = it },
                             "Short note on what to try and what feedback you want", singleLine = false, minLines = 3,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next)
+                        )
+                        AtcTextField(
+                            "What to test (optional)",
+                            testInstructions,
+                            { testInstructions = it.take(500) },
+                            "Key flows, screens, or bugs to check",
+                            helper = "Shown to all testers · ${testInstructions.trim().length}/500",
+                            error = !instrOk,
+                            singleLine = false,
+                            minLines = 3,
+                            modifier = Modifier.testTag("add_app_test_instructions"),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next)
+                        )
+                        AtcTextField(
+                            "Test login hint (optional)",
+                            testLoginHint,
+                            { testLoginHint = it.take(200) },
+                            "e.g. demo@example.com / Test1234",
+                            helper = "Visible only to you and joined testers · ${testLoginHint.trim().length}/200",
+                            error = !loginHintOk,
+                            singleLine = false,
+                            minLines = 2,
+                            modifier = Modifier.testTag("add_app_test_login_hint"),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done)
                         )
                     }
@@ -312,7 +342,9 @@ fun AddAppScreen(
                                 category = category,
                                 description = description.trim().ifEmpty { null },
                                 testersNeeded = testersNeeded,
-                                usesCommunityGroup = useCommunityGroup
+                                usesCommunityGroup = useCommunityGroup,
+                                testInstructions = testInstructions.trim().ifEmpty { null },
+                                testLoginHint = testLoginHint.trim().ifEmpty { null }
                             )
                             loading = false
                             if (r.isSuccess) onAppCreated() else error = r.exceptionOrNull()?.userMessage() ?: "Failed to create app."

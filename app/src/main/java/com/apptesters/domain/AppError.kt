@@ -21,6 +21,9 @@ sealed class AppError : Exception() {
     data object TestFirstRequired : AppError()
     data object SwapAlreadyExists : AppError()
     data object SwapNotPending : AppError()
+    data object NotFull : AppError()
+    data object AlreadyWaitlisted : AppError()
+    data object WaitlistFull : AppError()
     data object Network : AppError()
     data class Unknown(override val message: String) : AppError()
 
@@ -46,6 +49,9 @@ sealed class AppError : Exception() {
                 msg.contains("test_first_required") -> TestFirstRequired
                 msg.contains("swap_already_exists") -> SwapAlreadyExists
                 msg.contains("swap_not_pending") -> SwapNotPending
+                msg.contains("not_full") -> NotFull
+                msg.contains("already_waitlisted") -> AlreadyWaitlisted
+                msg.contains("waitlist_full") -> WaitlistFull
                 msg.contains("blocked") -> Blocked
                 msg.contains("Unable to resolve host") || msg.contains("timeout", ignoreCase = true) ||
                     msg.contains("Failed to connect") -> Network

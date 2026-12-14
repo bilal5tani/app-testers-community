@@ -377,7 +377,8 @@ fun MainAppNavigation() {
                                 )
                                 AppDestination.DISCOVER -> DiscoverScreen(
                                     onNavigateToAppDetail = { appId -> pushSub(SubScreen.AppDetail(appId)) },
-                                    onNavigateToLeaderboard = { pushSub(SubScreen.Leaderboard) }
+                                    onNavigateToLeaderboard = { pushSub(SubScreen.Leaderboard) },
+                                    onNavigateToUserProfile = { userId -> pushSub(SubScreen.UserProfile(userId)) }
                                 )
                                 AppDestination.SWAP -> SwapHubScreen(
                                     onBack = null,

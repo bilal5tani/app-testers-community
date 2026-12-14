@@ -77,6 +77,14 @@ class AppsRepository {
         guarded { postgrest.rpc("rpc_join_app", buildJsonObject { put("p_app_id", appId) }); Unit }
     }
 
+    suspend fun joinWaitlist(appId: String): Result<Unit> = runCatching {
+        guarded { postgrest.rpc("rpc_join_waitlist", buildJsonObject { put("p_app_id", appId) }); Unit }
+    }
+
+    suspend fun leaveWaitlist(appId: String): Result<Unit> = runCatching {
+        guarded { postgrest.rpc("rpc_leave_waitlist", buildJsonObject { put("p_app_id", appId) }); Unit }
+    }
+
     suspend fun leaveApp(appId: String): Result<Unit> = runCatching {
         guarded { postgrest.rpc("rpc_leave_app", buildJsonObject { put("p_app_id", appId) }); Unit }
     }
@@ -98,7 +106,9 @@ class AppsRepository {
         category: String = "other",
         description: String? = null,
         testersNeeded: Int = 12,
-        usesCommunityGroup: Boolean = false
+        usesCommunityGroup: Boolean = false,
+        testInstructions: String? = null,
+        testLoginHint: String? = null
     ): Result<Unit> = runCatching {
         guarded {
             try {
@@ -112,12 +122,14 @@ class AppsRepository {
                     put("p_group_url", googleGroupUrl)
                     put("p_testers_needed", testersNeeded)
                     put("p_uses_community_group", usesCommunityGroup)
+                    put("p_test_instructions", testInstructions)
+                    put("p_test_login_hint", testLoginHint)
                 })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val msg = e.message.orEmpty()
-                if (msg.contains("p_uses_community_group") || msg.contains("Could not find the function")) {
+                if (msg.contains("p_test_instructions") || msg.contains("p_uses_community_group") || msg.contains("Could not find the function")) {
                     postgrest.rpc("rpc_create_app", buildJsonObject {
                         put("p_name", title)
                         put("p_package_name", packageName)
@@ -136,7 +148,7 @@ class AppsRepository {
         }
     }
 
-    /** Owner only. fields: name, category, description, icon_url, opt_in_url, group_url, testers_needed, status (paused|active). */
+    /** Owner only. fields: name, category, description, icon_url, opt_in_url, group_url, testers_needed, status (paused|active), test_instructions, test_login_hint. */
     suspend fun updateApp(appId: String, fields: Map<String, String?>): Result<Unit> = runCatching {
         guarded {
             postgrest.rpc("rpc_update_app", buildJsonObject {

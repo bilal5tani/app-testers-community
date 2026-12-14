@@ -110,7 +110,10 @@ data class DiscoverAppDto(
     @SerialName("owner_last_seen_at") val ownerLastSeenAt: String? = null,
     @SerialName("listed_at") val createdAt: String = "",
     /** null = not enrolled; otherwise joined / dropped / completed / removed */
-    @SerialName("my_status") val myStatus: String? = null
+    @SerialName("my_status") val myStatus: String? = null,
+    @SerialName("is_owner") val isOwner: Boolean = false,
+    @SerialName("my_waitlisted") val myWaitlisted: Boolean = false,
+    val faces: List<TesterFaceDto> = emptyList()
 )
 
 // ---------------------------------------------------------------- rpc_get_app_detail
@@ -122,6 +125,8 @@ data class AppDetailResponseDto(
     @SerialName("my_enrollment") val myEnrollment: MyEnrollmentDto? = null,
     /** null, "pending" or "denied" - the tester's request to rejoin after leaving */
     @SerialName("my_rejoin") val myRejoin: String? = null,
+    @SerialName("my_waitlisted") val myWaitlisted: Boolean = false,
+    @SerialName("waitlist_count") val waitlistCount: Int = 0,
     @SerialName("tester_faces") val testerFaces: List<TesterFaceDto> = emptyList()
 )
 
@@ -137,6 +142,8 @@ data class AppInfoDto(
     @SerialName("icon_url") val iconUrl: String? = null,
     val category: String = "other",
     val description: String? = null,
+    @SerialName("test_instructions") val testInstructions: String? = null,
+    @SerialName("test_login_hint") val testLoginHint: String? = null,
     val status: String,
     @SerialName("testers_needed") val testersNeeded: Int = 12,
     @SerialName("spots_left") val spotsLeft: Int = 0,

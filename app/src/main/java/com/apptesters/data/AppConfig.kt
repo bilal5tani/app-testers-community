@@ -32,4 +32,7 @@ object AppConfig {
 
     const val REQUEST_DATA_URL: String =
         "https://sites.google.com/view/apptesters-privacy-policy/request-data"
+
+    const val APP_INVITE_URL: String =
+        "https://play.google.com/store/apps/details?id=com.apptesters"
 }

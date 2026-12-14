@@ -1,18 +1,31 @@
 package com.apptesters.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.util.Patterns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -20,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.apptesters.ui.components.AtcIcon
 import com.apptesters.ui.components.AtcIcons
+import com.apptesters.ui.components.AtcTextField
 import com.apptesters.ui.components.LetterAvatar
 import com.apptesters.ui.components.PillButton
 import com.apptesters.ui.theme.Atc
@@ -150,3 +164,53 @@ fun AppIcon(url: String?, name: String, size: Dp = 48.dp) {
 }
 
 fun shortTime(iso: String): String = iso.take(16).replace('T', ' ')
+
+fun shareText(context: Context, text: String, chooserTitle: String = "Share") {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    val chooser = Intent.createChooser(intent, chooserTitle).apply {
+        if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(chooser) }
+}
+
+@Composable
+fun PlayEmailJoinDialog(
+    initialEmail: String,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var emailInput by remember(initialEmail) { mutableStateOf(initialEmail) }
+    val clean = emailInput.trim()
+    val emailOk = clean.isNotEmpty() && Patterns.EMAIL_ADDRESS.matcher(clean).matches()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add your Play Store email") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Developers add this Gmail address to their closed test group so Play Store lets you install the app.")
+                AtcTextField(
+                    label = "Play account email",
+                    value = emailInput,
+                    onChange = { emailInput = it },
+                    placeholder = "you@gmail.com",
+                    helper = if (emailInput.isNotEmpty() && !emailOk) "Enter a valid email address" else null,
+                    error = emailInput.isNotEmpty() && !emailOk,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done)
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = emailOk && !busy,
+                onClick = { onConfirm(clean) }
+            ) { Text("Save & Join test") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}

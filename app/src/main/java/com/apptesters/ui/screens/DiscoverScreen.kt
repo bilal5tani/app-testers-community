@@ -19,16 +19,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.apptesters.data.AuthRepository
 import com.apptesters.data.RealtimeFeeds
 import com.apptesters.data.dto.DiscoverAppDto
+import com.apptesters.data.dto.TesterFaceDto
 import com.apptesters.data.repository.AppsRepository
 import com.apptesters.data.repository.PreferencesRepository
+import com.apptesters.data.repository.ProfileRepository
 import com.apptesters.domain.userMessage
 import com.apptesters.ui.components.*
 import com.apptesters.ui.theme.Atc
@@ -116,7 +121,8 @@ private fun isAppNew(
 @Composable
 fun DiscoverScreen(
     onNavigateToAppDetail: (String) -> Unit = {},
-    onNavigateToLeaderboard: () -> Unit = {}
+    onNavigateToLeaderboard: () -> Unit = {},
+    onNavigateToUserProfile: (String) -> Unit = {}
 ) {
     val c = Atc.colors
     val context = LocalContext.current
@@ -136,9 +142,13 @@ fun DiscoverScreen(
     var endReached by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    var myPlayEmail by remember { mutableStateOf<String?>(null) }
+    var playEmailPromptAppId by remember { mutableStateOf<String?>(null) }
+    var actionBusyAppId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         baselineMs = prefs.getOrCreateDiscoverBaseline()
+        myPlayEmail = ProfileRepository().getProfile().getOrNull()?.private?.playEmail
     }
 
     LaunchedEffect(baselineMs, seenAppIds) {
@@ -153,7 +163,7 @@ fun DiscoverScreen(
 
     suspend fun fetchDiscover(isPullRefresh: Boolean = false) {
         if (isPullRefresh) isRefreshing = true else if (apps.isEmpty()) loading = true
-        val r = AppsRepository().discover(query.trim().ifEmpty { null }, category, PAGE, 0)
+        val r = AppsRepository().discover(query.trim().ifEmpty { null }, category, maxOf(PAGE, apps.size).coerceAtMost(50), 0)
         r.onSuccess {
             apps = it
             endReached = it.size < PAGE
@@ -165,6 +175,63 @@ fun DiscoverScreen(
         }
         loading = false
         isRefreshing = false
+    }
+
+    fun openAppDetail(appId: String) {
+        DiscoverBadge.markSeenLocally(appId)
+        scope.launch {
+            prefs.markAppSeen(appId)
+            onNavigateToAppDetail(appId)
+        }
+    }
+
+    fun runCardAction(appId: String, okMessage: String, block: suspend () -> Result<Unit>) {
+        if (actionBusyAppId != null) return
+        scope.launch {
+            actionBusyAppId = appId
+            val r = block()
+            actionBusyAppId = null
+            if (r.isSuccess) {
+                snackbar.showSnackbar(okMessage)
+                fetchDiscover()
+            } else {
+                snackbar.showSnackbar(r.exceptionOrNull()?.userMessage() ?: "Something went wrong.")
+            }
+        }
+    }
+
+    if (playEmailPromptAppId != null) {
+        val targetAppId = playEmailPromptAppId!!
+        val defaultEmail = remember(myPlayEmail) {
+            myPlayEmail?.takeIf { it.isNotBlank() }
+                ?: AuthRepository(context).currentUser?.email.orEmpty()
+        }
+        PlayEmailJoinDialog(
+            initialEmail = defaultEmail,
+            busy = actionBusyAppId != null,
+            onDismiss = { playEmailPromptAppId = null },
+            onConfirm = { clean ->
+                playEmailPromptAppId = null
+                scope.launch {
+                    actionBusyAppId = targetAppId
+                    val profRes = ProfileRepository().updateProfile(playEmail = clean)
+                    if (profRes.isSuccess) {
+                        myPlayEmail = clean
+                        val joinRes = AppsRepository().joinApp(targetAppId)
+                        actionBusyAppId = null
+                        if (joinRes.isSuccess) {
+                            snackbar.showSnackbar("Joined! Your 14-day test starts today.")
+                            fetchDiscover()
+                        } else {
+                            snackbar.showSnackbar(joinRes.exceptionOrNull()?.userMessage() ?: "Could not join.")
+                        }
+                    } else {
+                        actionBusyAppId = null
+                        snackbar.showSnackbar(profRes.exceptionOrNull()?.userMessage() ?: "Could not save email.")
+                    }
+                }
+            }
+        )
     }
 
     LaunchedEffect(query, category, reload) {
@@ -294,7 +361,7 @@ fun DiscoverScreen(
                         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        item {
+                        item(key = "discover_queue_header") {
                             Row(
                                 Modifier.fillMaxWidth().widthIn(max = 640.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -316,7 +383,7 @@ fun DiscoverScreen(
                             }
                         }
                         if (visibleApps.isEmpty()) {
-                            item {
+                            item(key = "discover_online_empty") {
                                 AtcCard(Modifier.widthIn(max = 640.dp)) {
                                     Column(
                                         Modifier.padding(18.dp),
@@ -339,118 +406,43 @@ fun DiscoverScreen(
                             }
                         }
                         items(visibleApps, key = { it.id }) { app ->
-                            val target = app.testersNeeded.coerceAtLeast(1)
-                            val joined = app.joinedCount.coerceAtLeast((target - app.spotsLeft).coerceAtLeast(0))
-                            val testing = app.myStatus == "joined"
-                            val sessionActive = app.status == "testing" || app.spotsLeft <= 0
+                            val isOwn = app.isOwner || app.id in myAppIds
                             val isNew = isAppNew(app, baselineMs, seenAppIds, myAppIds)
-                            AtcCard(
-                                onClick = {
-                                    DiscoverBadge.markSeenLocally(app.id)
-                                    scope.launch {
-                                        prefs.markAppSeen(app.id)
-                                        onNavigateToAppDetail(app.id)
+                            DiscoverAppCard(
+                                app = app,
+                                isOwn = isOwn,
+                                isNew = isNew,
+                                busy = actionBusyAppId == app.id,
+                                onOpenDetail = { openAppDetail(app.id) },
+                                onOpenProfile = onNavigateToUserProfile,
+                                onJoin = {
+                                    if (myPlayEmail.isNullOrBlank()) {
+                                        playEmailPromptAppId = app.id
+                                    } else {
+                                        runCardAction(app.id, "Joined! Your 14-day session starts today.") {
+                                            AppsRepository().joinApp(app.id)
+                                        }
                                     }
                                 },
-                                modifier = Modifier.widthIn(max = 640.dp).testTag("discover_app_card")
-                            ) {
-                                Box(Modifier.fillMaxWidth()) {
-                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            AppIcon(app.iconUrl, app.title, 52.dp)
-                                            Spacer(Modifier.width(12.dp))
-                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                                Text(
-                                                    app.title, color = c.ink, fontWeight = FontWeight.Bold,
-                                                    fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    "@${app.ownerName} · Karma ${app.ownerKarma}",
-                                                    color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                                                )
-                                                if (app.ownerIsOnline || app.ownerActiveToday || !app.ownerLastSeenAt.isNullOrBlank()) {
-                                                    OnlineStatusBadge(
-                                                        isOnline = app.ownerIsOnline,
-                                                        lastSeenAt = app.ownerLastSeenAt,
-                                                        activeToday = app.ownerActiveToday
-                                                    )
-                                                }
-                                            }
-                                            Spacer(Modifier.width(8.dp))
-                                            TagPill(app.category.replaceFirstChar { it.uppercase() })
-                                        }
-
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Row(
-                                                    Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Text(
-                                                        "$joined / $target slots",
-                                                        color = c.ink, fontWeight = FontWeight.Bold, fontSize = 13.sp
-                                                    )
-                                                    Text(
-                                                        text = when {
-                                                            sessionActive && app.qualifiedDays > 0 ->
-                                                                "14d session · Day ${app.qualifiedDays}/${app.requiredDays}"
-                                                            sessionActive -> "Full · 14d session"
-                                                            else -> "${app.spotsLeft} spots left"
-                                                        },
-                                                        color = if (sessionActive) (if (c.isDark) Lime else c.ink) else c.muted,
-                                                        fontWeight = if (sessionActive) FontWeight.SemiBold else FontWeight.Normal,
-                                                        fontSize = 12.sp
-                                                    )
-                                                }
-                                                ThinBar(joined / target.toFloat())
-                                            }
-                                            Spacer(Modifier.width(12.dp))
-                                            val btnBg = when {
-                                                testing -> c.track
-                                                app.spotsLeft <= 0 -> c.surfaceAlt
-                                                else -> c.accent
-                                            }
-                                            val btnFg = when {
-                                                testing -> c.ink
-                                                app.spotsLeft <= 0 -> c.muted
-                                                else -> c.onAccent
-                                            }
-                                            Box(
-                                                Modifier
-                                                    .heightIn(min = 48.dp)
-                                                    .clip(CircleShape)
-                                                    .background(btnBg)
-                                                    .padding(horizontal = 18.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = when {
-                                                        testing -> "Testing ✓"
-                                                        app.spotsLeft <= 0 -> "Full"
-                                                        else -> "Test"
-                                                    },
-                                                    color = btnFg, fontWeight = FontWeight.Bold, fontSize = 14.sp
-                                                )
-                                            }
-                                        }
+                                onJoinWaitlist = {
+                                    runCardAction(app.id, "Added to waitlist. We'll notify you when a spot opens.") {
+                                        AppsRepository().joinWaitlist(app.id)
                                     }
-                                    if (isNew) {
-                                        Box(
-                                            Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(top = 10.dp, end = 12.dp)
-                                                .size(9.dp)
-                                                .clip(CircleShape)
-                                                .background(c.danger)
-                                                .testTag("discover_new_dot_${app.id}")
-                                        )
+                                },
+                                onLeaveWaitlist = {
+                                    runCardAction(app.id, "Removed from waitlist.") {
+                                        AppsRepository().leaveWaitlist(app.id)
+                                    }
+                                },
+                                onRequestRejoin = {
+                                    runCardAction(app.id, "Request sent to the developer.") {
+                                        AppsRepository().requestRejoin(app.id)
                                     }
                                 }
-                            }
+                            )
                         }
                         if (!endReached) {
-                            item {
+                            item(key = "discover_load_more") {
                                 PillButton(
                                     if (loadingMore) "Loading..." else "Load more",
                                     onClick = {
@@ -478,5 +470,232 @@ fun DiscoverScreen(
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+@Composable
+private fun DiscoverAppCard(
+    app: DiscoverAppDto,
+    isOwn: Boolean,
+    isNew: Boolean,
+    busy: Boolean,
+    onOpenDetail: () -> Unit,
+    onOpenProfile: (String) -> Unit,
+    onJoin: () -> Unit,
+    onJoinWaitlist: () -> Unit,
+    onLeaveWaitlist: () -> Unit,
+    onRequestRejoin: () -> Unit
+) {
+    val c = Atc.colors
+    val target = app.testersNeeded.coerceAtLeast(1)
+    val joined = app.joinedCount.coerceAtLeast((target - app.spotsLeft).coerceAtLeast(0))
+    val isActiveStatus = app.status == "recruiting" || app.status == "testing"
+    val isFull = app.spotsLeft <= 0
+
+    val buttonState: Pair<String, () -> Unit>? = when {
+        isOwn -> "Manage" to onOpenDetail
+        app.myStatus == "joined" -> "Open" to onOpenDetail
+        app.myStatus == "dropped" -> "Request rejoin" to onRequestRejoin
+        app.myStatus == null && isActiveStatus && !isFull -> "Join" to onJoin
+        app.myStatus == null && isActiveStatus && isFull ->
+            if (app.myWaitlisted) "Waitlisted" to onLeaveWaitlist else "Join waitlist" to onJoinWaitlist
+        else -> null
+    }
+
+    val isPrimaryCta = buttonState?.first == "Join"
+    val isJoinedBtn = buttonState?.first == "Open" || buttonState?.first == "Manage"
+
+    AtcCard(
+        onClick = onOpenDetail,
+        modifier = Modifier.widthIn(max = 640.dp).testTag("discover_app_card")
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(app.iconUrl, app.title, 52.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            app.title, color = c.ink, fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            "@${app.ownerName} · Karma ${app.ownerKarma}",
+                            color = c.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        if (app.ownerIsOnline || app.ownerActiveToday || !app.ownerLastSeenAt.isNullOrBlank()) {
+                            OnlineStatusBadge(
+                                isOnline = app.ownerIsOnline,
+                                lastSeenAt = app.ownerLastSeenAt,
+                                activeToday = app.ownerActiveToday
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    TagPill(app.category.replaceFirstChar { it.uppercase() })
+                }
+
+                // Light seat row: min(testers_needed, 20) circles, first opted_in filled, up to 5 with avatars
+                DiscoverSeatRow(
+                    testersNeeded = target,
+                    optedIn = joined,
+                    faces = app.faces,
+                    onAvatarClick = onOpenProfile
+                )
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (app.spotsLeft > 0) "$joined booked · ${app.spotsLeft} open" else "Full",
+                                color = c.ink,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                            if (app.spotsLeft in 1..3) {
+                                Text(
+                                    text = "${app.spotsLeft} more needed",
+                                    color = if (c.isDark) Lime else Color(0xFF15803D),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            } else if (isFull && app.qualifiedDays > 0) {
+                                Text(
+                                    text = "Day ${app.qualifiedDays}/${app.requiredDays}",
+                                    color = if (c.isDark) Lime else c.ink,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                        ThinBar(joined / target.toFloat())
+                    }
+
+                    if (buttonState != null) {
+                        Spacer(Modifier.width(12.dp))
+                        val (label, action) = buttonState
+                        val btnBg = when {
+                            isPrimaryCta -> c.accent
+                            isJoinedBtn -> c.track
+                            else -> c.surfaceAlt
+                        }
+                        val btnFg = when {
+                            isPrimaryCta -> c.onAccent
+                            else -> c.ink
+                        }
+                        Box(
+                            Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(CircleShape)
+                                .background(btnBg)
+                                .then(
+                                    if (!isPrimaryCta && !isJoinedBtn) Modifier.border(1.dp, c.line, CircleShape)
+                                    else Modifier
+                                )
+                                .clickable(enabled = !busy) { action() }
+                                .padding(horizontal = 16.dp)
+                                .testTag("discover_card_action_${app.id}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (busy) "..." else label,
+                                color = btnFg,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+            if (isNew) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 10.dp, end = 12.dp)
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(c.danger)
+                        .testTag("discover_new_dot_${app.id}")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscoverSeatRow(
+    testersNeeded: Int,
+    optedIn: Int,
+    faces: List<TesterFaceDto>,
+    onAvatarClick: (String) -> Unit
+) {
+    val c = Atc.colors
+    val seatCount = testersNeeded.coerceIn(1, 20)
+    val filledCount = optedIn.coerceIn(0, seatCount)
+    val avatarFaces = faces.take(minOf(5, filledCount))
+    val filledColor = if (c.isDark) Lime else c.ink
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        for (i in 0 until seatCount) {
+            when {
+                i < avatarFaces.size -> {
+                    val face = avatarFaces[i]
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .border(1.5.dp, c.bg, CircleShape)
+                            .background(tintFor(face.displayName))
+                            .clickable { onAvatarClick(face.id) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!face.avatarUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = face.avatarUrl,
+                                contentDescription = "${face.displayName} profile",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Text(
+                                text = face.displayName.trim().take(1).uppercase().ifEmpty { "?" },
+                                color = Color(0xFF121212),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp
+                            )
+                        }
+                    }
+                }
+                i < filledCount -> {
+                    Box(
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(filledColor)
+                    )
+                }
+                else -> {
+                    Box(
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(c.track)
+                            .border(1.dp, c.line, CircleShape)
+                    )
+                }
+            }
+        }
     }
 }

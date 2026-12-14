@@ -1,6 +1,5 @@
 package com.apptesters.ui.screens
 
-import android.util.Patterns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +32,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
+import com.apptesters.data.AppConfig
 import com.apptesters.data.AuthRepository
 import com.apptesters.data.dto.AppDetailResponseDto
 import com.apptesters.data.dto.AppInfoDto
@@ -199,54 +199,30 @@ fun AppDetailScreen(
             myPlayEmail?.takeIf { it.isNotBlank() }
                 ?: AuthRepository(context).currentUser?.email.orEmpty()
         }
-        var emailInput by remember { mutableStateOf(defaultEmail) }
-        val emailOk = emailInput.trim().isNotEmpty() && Patterns.EMAIL_ADDRESS.matcher(emailInput.trim()).matches()
-        AlertDialog(
-            onDismissRequest = { playEmailPromptOpen = false },
-            title = { Text("Add your Play Store email") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Developers add this Gmail address to their closed test group so Play Store lets you install the app.")
-                    AtcTextField(
-                        label = "Play account email",
-                        value = emailInput,
-                        onChange = { emailInput = it },
-                        placeholder = "you@gmail.com",
-                        helper = if (emailInput.isNotEmpty() && !emailOk) "Enter a valid email address" else null,
-                        error = emailInput.isNotEmpty() && !emailOk,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done)
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = emailOk && !busy,
-                    onClick = {
-                        playEmailPromptOpen = false
-                        val clean = emailInput.trim()
-                        scope.launch {
-                            busy = true
-                            val profRes = ProfileRepository().updateProfile(playEmail = clean)
-                            if (profRes.isSuccess) {
-                                myPlayEmail = clean
-                                val joinRes = AppsRepository().joinApp(appId)
-                                busy = false
-                                if (joinRes.isSuccess) {
-                                    snackbar.showSnackbar("Joined! Your 14-day test starts today.")
-                                    refresh()
-                                } else {
-                                    snackbar.showSnackbar(joinRes.exceptionOrNull()?.userMessage() ?: "Could not join.")
-                                }
-                            } else {
-                                busy = false
-                                snackbar.showSnackbar(profRes.exceptionOrNull()?.userMessage() ?: "Could not save email.")
-                            }
+        PlayEmailJoinDialog(
+            initialEmail = defaultEmail,
+            busy = busy,
+            onDismiss = { playEmailPromptOpen = false },
+            onConfirm = { clean ->
+                playEmailPromptOpen = false
+                scope.launch {
+                    busy = true
+                    val profRes = ProfileRepository().updateProfile(playEmail = clean)
+                    if (profRes.isSuccess) {
+                        myPlayEmail = clean
+                        val joinRes = AppsRepository().joinApp(appId)
+                        busy = false
+                        if (joinRes.isSuccess) {
+                            snackbar.showSnackbar("Joined! Your 14-day test starts today.")
+                            refresh()
+                        } else {
+                            snackbar.showSnackbar(joinRes.exceptionOrNull()?.userMessage() ?: "Could not join.")
                         }
+                    } else {
+                        busy = false
+                        snackbar.showSnackbar(profRes.exceptionOrNull()?.userMessage() ?: "Could not save email.")
                     }
-                ) { Text("Save & Join test") }
-            },
-            dismissButton = {
-                TextButton(onClick = { playEmailPromptOpen = false }) { Text("Cancel") }
+                }
             }
         )
     }
@@ -312,6 +288,20 @@ fun AppDetailScreen(
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.fillMaxSize()) {
             AtcTopBar(onBack = onBack) {
+                if (d != null) {
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).clickable {
+                            shareText(
+                                context,
+                                "Test ${d.app.title} in App Testers Community: ${AppConfig.APP_INVITE_URL}",
+                                "Share ${d.app.title}"
+                            )
+                        }.testTag("detail_share_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AtcIcon(AtcIcons.Share, c.ink, 22.dp, contentDescription = "Share")
+                    }
+                }
                 if (d?.isOwner == true) {
                     val isPaused = d.app.status == "paused"
                     val isCompleted = d.app.status == "completed"
@@ -427,15 +417,35 @@ fun AppDetailScreen(
                                 }
 
                                 if (d.isOwner && app.status == "completed") {
-                                    AtcCard {
-                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AtcCard(modifier = Modifier.testTag("completion_guide_card")) {
+                                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                 AtcIcon(AtcIcons.ShieldCheck, if (c.isDark) Lime else Color(0xFF1B5E20), 20.dp)
-                                                Text("Production Readiness Checklist", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                                Text("Apply for Production", color = c.ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                             }
                                             Text(
-                                                "1. Review tester feedback in your Inbox.\n2. Confirm ${app.testersNeeded}+ opted-in testers completed 14 days in Play Console.\n3. Tap 'Apply for production' inside Play Console.",
-                                                color = c.muted, fontSize = 13.sp, lineHeight = 19.sp
+                                                "1. Open Google Play Console\n" +
+                                                    "2. Open your app's Dashboard\n" +
+                                                    "3. Click \"Apply for production\"\n" +
+                                                    "4. Answer the closed-test questions\n" +
+                                                    "5. Submit your application",
+                                                color = c.muted, fontSize = 13.sp, lineHeight = 20.sp
+                                            )
+                                            DetailActionButton(
+                                                label = "Copy summary",
+                                                leadingIcon = AtcIcons.Copy,
+                                                onClick = {
+                                                    val summary = buildString {
+                                                        appendLine("${app.title} (${app.packageName}) — Closed Test Summary")
+                                                        appendLine("Opted-in testers: ${app.joinedCount}/${app.testersNeeded}")
+                                                        appendLine("Qualified duration: ${app.qualifiedDays}/${app.requiredDays} days")
+                                                        appendLine("Google Group: ${app.googleGroupUrl}")
+                                                        append("Play opt-in link: ${app.playStoreUrl}")
+                                                    }
+                                                    copyTextToClipboard(context, "Closed test summary", summary)
+                                                    scope.launch { snackbar.showSnackbar("Closed test summary copied.") }
+                                                },
+                                                modifier = Modifier.fillMaxWidth().testTag("copy_completion_summary_button")
                                             )
                                         }
                                     }
@@ -443,6 +453,51 @@ fun AppDetailScreen(
 
                                 if (!app.description.isNullOrBlank()) {
                                     Text(app.description, color = c.ink, fontSize = 14.sp, lineHeight = 20.sp)
+                                }
+
+                                if (!app.testInstructions.isNullOrBlank()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        SectionHeader("What to test")
+                                        AtcCard(modifier = Modifier.testTag("what_to_test_card")) {
+                                            Text(
+                                                app.testInstructions,
+                                                color = c.ink,
+                                                fontSize = 14.sp,
+                                                lineHeight = 20.sp,
+                                                modifier = Modifier.padding(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (!app.testLoginHint.isNullOrBlank()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        SectionHeader("Test login")
+                                        AtcCard(modifier = Modifier.testTag("test_login_card")) {
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(16.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                Text(
+                                                    app.testLoginHint,
+                                                    color = c.ink,
+                                                    fontSize = 14.sp,
+                                                    lineHeight = 20.sp,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                DetailActionButton(
+                                                    label = "Copy",
+                                                    leadingIcon = AtcIcons.Copy,
+                                                    onClick = {
+                                                        copyTextToClipboard(context, "Test login", app.testLoginHint)
+                                                        scope.launch { snackbar.showSnackbar("Test login copied.") }
+                                                    },
+                                                    modifier = Modifier.testTag("copy_test_login_button")
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
 
                                 // Your testing (joined)
@@ -714,30 +769,56 @@ fun AppDetailScreen(
                                 }
                                 enr != null -> Text("Your status for this app: ${enr.status}", color = c.muted, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                                 else -> {
-                                    PillButton(
-                                        if (app.spotsLeft > 0) "Start 14-day test" else "No spots left",
-                                        {
-                                            if (myPlayEmail.isNullOrBlank()) {
-                                                playEmailPromptOpen = true
-                                            } else {
-                                                act("Joined! Your 14-day session starts today.") { AppsRepository().joinApp(app.id) }
-                                            }
-                                        },
-                                        Modifier.fillMaxWidth().testTag("start_testing_button"), 54.dp, ctaBg, ctaFg,
-                                        enabled = !busy && app.spotsLeft > 0 && app.status != "completed" && app.status != "paused"
-                                    )
-                                    if (app.spotsLeft > 0 && app.status != "completed" && app.status != "paused") {
+                                    if (app.spotsLeft <= 0 && app.status != "completed" && app.status != "paused") {
                                         PillButton(
-                                            text = "Or request 1-to-1 Swap Test (+3 Karma)",
-                                            onClick = { onNavigateToSwap(app.id) },
-                                            modifier = Modifier.fillMaxWidth().testTag("detail_request_swap_button"),
-                                            height = 48.dp,
-                                            outlined = true,
-                                            content = c.ink,
-                                            leadingIcon = AtcIcons.Swap
+                                            text = if (d.myWaitlisted) "Leave waitlist" else "Join waitlist",
+                                            onClick = {
+                                                if (d.myWaitlisted) {
+                                                    act("Removed from waitlist.") { AppsRepository().leaveWaitlist(app.id) }
+                                                } else {
+                                                    act("Added to waitlist. We'll notify you when a spot opens.") { AppsRepository().joinWaitlist(app.id) }
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth().testTag("waitlist_toggle_button"),
+                                            height = 54.dp,
+                                            container = if (d.myWaitlisted) c.surfaceAlt else ctaBg,
+                                            content = if (d.myWaitlisted) c.ink else ctaFg,
+                                            outlined = d.myWaitlisted,
+                                            enabled = !busy
                                         )
+                                        Text(
+                                            "${d.waitlistCount} waiting",
+                                            color = c.muted,
+                                            fontSize = 12.sp,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth().testTag("waitlist_count_text")
+                                        )
+                                    } else {
+                                        PillButton(
+                                            if (app.spotsLeft > 0) "Start 14-day test" else "No spots left",
+                                            {
+                                                if (myPlayEmail.isNullOrBlank()) {
+                                                    playEmailPromptOpen = true
+                                                } else {
+                                                    act("Joined! Your 14-day session starts today.") { AppsRepository().joinApp(app.id) }
+                                                }
+                                            },
+                                            Modifier.fillMaxWidth().testTag("start_testing_button"), 54.dp, ctaBg, ctaFg,
+                                            enabled = !busy && app.spotsLeft > 0 && app.status != "completed" && app.status != "paused"
+                                        )
+                                        if (app.spotsLeft > 0 && app.status != "completed" && app.status != "paused") {
+                                            PillButton(
+                                                text = "Or request 1-to-1 Swap Test (+3 Karma)",
+                                                onClick = { onNavigateToSwap(app.id) },
+                                                modifier = Modifier.fillMaxWidth().testTag("detail_request_swap_button"),
+                                                height = 48.dp,
+                                                outlined = true,
+                                                content = c.ink,
+                                                leadingIcon = AtcIcons.Swap
+                                            )
+                                        }
+                                        Text("Free. Starts your Day 1 of ${app.requiredDays} session right away.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                                     }
-                                    Text("Free. Starts your Day 1 of ${app.requiredDays} session right away.", color = c.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                                 }
                             }
                         }
@@ -787,12 +868,16 @@ private fun EditAppDialog(
         )
     }
     var description by remember { mutableStateOf(app.description.orEmpty()) }
+    var testInstructions by remember { mutableStateOf(app.testInstructions.orEmpty()) }
+    var testLoginHint by remember { mutableStateOf(app.testLoginHint.orEmpty()) }
     var testersNeeded by remember { mutableIntStateOf(app.testersNeeded) }
 
     val resolvedGroupUrl = if (useCommunityGroup) groupConfig.groupUrl.trim() else customGroupUrl.trim()
     val optOk = optInUrl.trim().startsWith("https://play.google.com/")
     val grpOk = if (useCommunityGroup) true else resolvedGroupUrl.startsWith("https://groups.google.com/")
-    val valid = title.isNotBlank() && optOk && grpOk && testersNeeded >= app.joinedCount
+    val instrOk = testInstructions.trim().length <= 500
+    val loginHintOk = testLoginHint.trim().length <= 200
+    val valid = title.isNotBlank() && optOk && grpOk && testersNeeded >= app.joinedCount && instrOk && loginHintOk
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -869,6 +954,26 @@ private fun EditAppDialog(
                     "Testing notes", description, { description = it }, "What should testers look at?",
                     singleLine = false, minLines = 2
                 )
+                AtcTextField(
+                    "What to test (optional)",
+                    testInstructions,
+                    { testInstructions = it.take(500) },
+                    "Key flows, screens, or bugs to check",
+                    helper = "${testInstructions.trim().length}/500",
+                    error = !instrOk,
+                    singleLine = false,
+                    minLines = 2
+                )
+                AtcTextField(
+                    "Test login hint (optional)",
+                    testLoginHint,
+                    { testLoginHint = it.take(200) },
+                    "e.g. demo@example.com / Test1234",
+                    helper = "Owner & joined testers only · ${testLoginHint.trim().length}/200",
+                    error = !loginHintOk,
+                    singleLine = false,
+                    minLines = 2
+                )
             }
         },
         confirmButton = {
@@ -882,7 +987,9 @@ private fun EditAppDialog(
                             "opt_in_url" to optInUrl.trim(),
                             "group_url" to resolvedGroupUrl,
                             "description" to description.trim(),
-                            "testers_needed" to testersNeeded.toString()
+                            "testers_needed" to testersNeeded.toString(),
+                            "test_instructions" to testInstructions.trim().ifEmpty { null },
+                            "test_login_hint" to testLoginHint.trim().ifEmpty { null }
                         )
                     )
                 }

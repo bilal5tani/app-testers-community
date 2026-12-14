@@ -177,6 +177,22 @@ object AtcIcons {
         moveTo(20f, 16f); horizontalLineTo(4f)
         moveTo(8f, 12f); lineTo(4f, 16f); lineTo(8f, 20f)
     }
+    val Share = strokeIcon("share") {
+        moveTo(20.5f, 5f); arcTo(2.5f, 2.5f, 0f, true, true, 15.5f, 5f); arcTo(2.5f, 2.5f, 0f, true, true, 20.5f, 5f); close()
+        moveTo(8.5f, 12f); arcTo(2.5f, 2.5f, 0f, true, true, 3.5f, 12f); arcTo(2.5f, 2.5f, 0f, true, true, 8.5f, 12f); close()
+        moveTo(20.5f, 19f); arcTo(2.5f, 2.5f, 0f, true, true, 15.5f, 19f); arcTo(2.5f, 2.5f, 0f, true, true, 20.5f, 19f); close()
+        moveTo(8.2f, 10.7f); lineTo(15.8f, 6.3f)
+        moveTo(8.2f, 13.3f); lineTo(15.8f, 17.7f)
+    }
+    val Copy = strokeIcon("copy") {
+        moveTo(9f, 11f); arcTo(2f, 2f, 0f, false, true, 11f, 9f); horizontalLineTo(18f)
+        arcTo(2f, 2f, 0f, false, true, 20f, 11f); verticalLineTo(18f)
+        arcTo(2f, 2f, 0f, false, true, 18f, 20f); horizontalLineTo(11f)
+        arcTo(2f, 2f, 0f, false, true, 9f, 18f); close()
+        moveTo(5f, 15f); arcTo(2f, 2f, 0f, false, true, 4f, 13f); verticalLineTo(6f)
+        arcTo(2f, 2f, 0f, false, true, 6f, 4f); horizontalLineTo(13f)
+        arcTo(2f, 2f, 0f, false, true, 15f, 5f)
+    }
 }
 
 @Composable
